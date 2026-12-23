@@ -1,0 +1,43 @@
+CALDOVA PHARMACY PULSE - MEASURES
+Create each measure in the Sales table (Table tools > New measure).
+Set the format shown in [brackets]. Paste the Description into the Properties pane in Model view.
+
+1. Total Sales = SUM ( Sales[SalesAmount] )
+   [Currency, € Euro, 0 decimals]
+   Description: Net sales value of Caldova products supplied to the hospital pharmacy, in EUR.
+
+2. Total Cost = SUM ( Sales[CostAmount] )
+   [Currency, € Euro, 0 decimals]
+   Description: Cost of the Caldova products supplied, in EUR.
+
+3. Gross Margin = [Total Sales] - [Total Cost]
+   [Currency, € Euro, 0 decimals]
+   Description: Total Sales minus Total Cost, in EUR.
+
+4. Gross Margin % = DIVIDE ( [Gross Margin], [Total Sales] )
+   [Percentage, 1 decimal]
+   Description: Gross Margin as a share of Total Sales.
+
+5. Units Supplied = SUM ( Sales[Units] )
+   [Whole number, thousands separator]
+   Description: Number of packs, vials, pens, or syringes supplied.
+
+6. Sales Target = SUM ( Targets[SalesTarget] )
+   [Currency, € Euro, 0 decimals]
+   Description: Agreed sales target for the hospital pharmacy, in EUR.
+
+7. Target Gap = [Total Sales] - [Sales Target]
+   [Currency, € Euro, 0 decimals]
+   Description: Total Sales minus Sales Target. Negative means the site is behind target.
+
+8. Target Attainment % = DIVIDE ( [Total Sales], [Sales Target] )
+   [Percentage, 1 decimal]
+   Description: Total Sales divided by Sales Target. Below 95% is red, 95% to 100% is amber, 100% or more is green.
+
+9. Average Price per Unit = DIVIDE ( [Total Sales], [Units Supplied] )
+   [Currency, € Euro, 2 decimals]
+   Description: Average sales value per pack, vial, pen, or syringe.
+
+10. Active Sites = DISTINCTCOUNT ( Sales[SiteID] )
+    [Whole number]
+    Description: Number of hospital pharmacies with at least one sale in the selected period.
