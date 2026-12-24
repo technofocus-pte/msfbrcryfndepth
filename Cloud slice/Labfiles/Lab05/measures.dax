@@ -1,0 +1,34 @@
+// Caldova Pharmacy Pulse - creates all 10 measures in the Sales table at once.
+// Power BI Desktop > DAX query view: paste this whole file, select Run, check the result,
+// and then select "Update model with changes". The /// lines become the measure descriptions.
+DEFINE
+    /// Net sales value of Caldova products supplied to the hospital pharmacy, in EUR.
+    MEASURE Sales[Total Sales] = SUM ( Sales[SalesAmount] )
+    /// Cost of the Caldova products supplied, in EUR.
+    MEASURE Sales[Total Cost] = SUM ( Sales[CostAmount] )
+    /// Total Sales minus Total Cost, in EUR.
+    MEASURE Sales[Gross Margin] = [Total Sales] - [Total Cost]
+    /// Gross Margin as a share of Total Sales.
+    MEASURE Sales[Gross Margin %] = DIVIDE ( [Gross Margin], [Total Sales] )
+    /// Number of packs, vials, pens, or syringes supplied.
+    MEASURE Sales[Units Supplied] = SUM ( Sales[Units] )
+    /// Agreed sales target for the hospital pharmacy, in EUR.
+    MEASURE Sales[Sales Target] = SUM ( Targets[SalesTarget] )
+    /// Total Sales minus Sales Target. Negative means the site is behind target.
+    MEASURE Sales[Target Gap] = [Total Sales] - [Sales Target]
+    /// Total Sales divided by Sales Target. Below 95% is red, 95% to 100% is amber, 100% or more is green.
+    MEASURE Sales[Target Attainment %] = DIVIDE ( [Total Sales], [Sales Target] )
+    /// Average sales value per pack, vial, pen, or syringe.
+    MEASURE Sales[Average Price per Unit] = DIVIDE ( [Total Sales], [Units Supplied] )
+    /// Number of hospital pharmacies with at least one sale in the selected period.
+    MEASURE Sales[Active Sites] = DISTINCTCOUNT ( Sales[SiteID] )
+
+EVALUATE
+    ROW (
+        "Total Sales", [Total Sales],
+        "Sales Target", [Sales Target],
+        "Target Attainment %", [Target Attainment %],
+        "Gross Margin %", [Gross Margin %],
+        "Units Supplied", [Units Supplied],
+        "Active Sites", [Active Sites]
+    )

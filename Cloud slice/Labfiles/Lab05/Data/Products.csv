@@ -1,0 +1,37 @@
+ProductID,ProductName,Category,UnitPrice,UnitCost
+P001,CALDIMAB 150 mg prefilled syringe,Biologics,640.0,340.04
+P002,CALDIMAB 300 mg autoinjector,Biologics,1180.0,608.29
+P003,RHEUVANT 40 mg pen,Biologics,520.0,269.67
+P004,RHEUVANT 80 mg pen,Biologics,960.0,539.07
+P005,NEPHRAXIN 100 mg vial,Biologics,410.0,221.37
+P006,ORTEVIM 200 mg vial,Biologics,780.0,415.95
+P007,CALDOVAX Flu Quadrivalent,Vaccines,18.0,10.67
+P008,CALDOVAX Flu High-Dose,Vaccines,42.0,26.63
+P009,CALDOVAX RSV,Vaccines,165.0,104.17
+P010,CALDOVAX Pneumo 20,Vaccines,96.0,61.18
+P011,CALDOVAX Hep B,Vaccines,34.0,20.68
+P012,CALDOVAX Tdap,Vaccines,28.0,18.19
+P013,GLYVENA insulin pen 100 U/mL,Insulin,46.0,28.42
+P014,GLYVENA insulin pen 200 U/mL,Insulin,82.0,55.13
+P015,GLYVENA basal vial,Insulin,38.0,24.32
+P016,GLYVENA rapid pen,Insulin,44.0,29.94
+P017,GLYVENA mix 30 pen,Insulin,41.0,27.2
+P018,GLYVENA pump cartridge,Insulin,52.0,35.26
+P019,CALDOLIN 500 mg tablets,Oral medicines,6.0,2.74
+P020,CALDOLIN 1 g tablets,Oral medicines,9.0,4.24
+P021,CARDIVEX 10 mg tablets,Oral medicines,14.0,7.0
+P022,CARDIVEX 20 mg tablets,Oral medicines,19.0,9.33
+P023,GASTREN 40 mg capsules,Oral medicines,11.0,5.3
+P024,NEUROLIN 75 mg capsules,Oral medicines,23.0,11.38
+P025,CALDOCEF 1 g vial,Anti-infectives,24.0,13.89
+P026,CALDOCEF 2 g vial,Anti-infectives,39.0,21.94
+P027,VIRAMEX 300 mg tablets,Anti-infectives,58.0,35.04
+P028,FUNGASOL 100 mg vial,Anti-infectives,72.0,42.15
+P029,CLARIMYCIN 500 mg tablets,Anti-infectives,16.0,9.18
+P030,MEROVANT 1 g vial,Anti-infectives,47.0,28.15
+P031,BREATHIX inhaler 100 mcg,Respiratory,27.0,16.92
+P032,BREATHIX inhaler 200 mcg,Respiratory,35.0,21.49
+P033,AIRVENT nebuliser 2.5 mg,Respiratory,12.0,7.53
+P034,AIRVENT inhaler,Respiratory,22.0,13.74
+P035,PULMOREX capsules,Respiratory,31.0,19.43
+P036,SINUVEX nasal spray,Respiratory,15.0,9.04

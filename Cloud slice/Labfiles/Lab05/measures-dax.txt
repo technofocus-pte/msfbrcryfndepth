@@ -1,0 +1,78 @@
+CALDOVA PHARMACY PULSE - MEASURES
+=================================
+How to use this file:
+- To CREATE the measures, use measures.dax in DAX query view (Exercise 2, Task 3). It adds all 10 at once,
+  with their descriptions.
+- Use this file for the FORMAT of each measure.
+- Only if you create a measure by hand: select New measure first, check that the formula bar shows "Measure =",
+  press Ctrl + A, paste ONLY the line under FORMULA, and press Enter. Create them in this order.
+
+---------------------------------------------------------------
+MEASURE 1
+FORMULA:
+Total Sales = SUM ( Sales[SalesAmount] )
+FORMAT:      Currency, € Euro, 0 decimals
+DESCRIPTION: Net sales value of Caldova products supplied to the hospital pharmacy, in EUR.
+
+---------------------------------------------------------------
+MEASURE 2
+FORMULA:
+Total Cost = SUM ( Sales[CostAmount] )
+FORMAT:      Currency, € Euro, 0 decimals
+DESCRIPTION: Cost of the Caldova products supplied, in EUR.
+
+---------------------------------------------------------------
+MEASURE 3  (needs measures 1 and 2)
+FORMULA:
+Gross Margin = [Total Sales] - [Total Cost]
+FORMAT:      Currency, € Euro, 0 decimals
+DESCRIPTION: Total Sales minus Total Cost, in EUR.
+
+---------------------------------------------------------------
+MEASURE 4  (needs measures 1 and 3)
+FORMULA:
+Gross Margin % = DIVIDE ( [Gross Margin], [Total Sales] )
+FORMAT:      Percentage, 1 decimal
+DESCRIPTION: Gross Margin as a share of Total Sales.
+
+---------------------------------------------------------------
+MEASURE 5
+FORMULA:
+Units Supplied = SUM ( Sales[Units] )
+FORMAT:      Whole number, thousands separator (,)
+DESCRIPTION: Number of packs, vials, pens, or syringes supplied.
+
+---------------------------------------------------------------
+MEASURE 6
+FORMULA:
+Sales Target = SUM ( Targets[SalesTarget] )
+FORMAT:      Currency, € Euro, 0 decimals
+DESCRIPTION: Agreed sales target for the hospital pharmacy, in EUR.
+
+---------------------------------------------------------------
+MEASURE 7  (needs measures 1 and 6)
+FORMULA:
+Target Gap = [Total Sales] - [Sales Target]
+FORMAT:      Currency, € Euro, 0 decimals
+DESCRIPTION: Total Sales minus Sales Target. Negative means the site is behind target.
+
+---------------------------------------------------------------
+MEASURE 8  (needs measures 1 and 6)
+FORMULA:
+Target Attainment % = DIVIDE ( [Total Sales], [Sales Target] )
+FORMAT:      Percentage, 1 decimal
+DESCRIPTION: Total Sales divided by Sales Target. Below 95% is red, 95% to 100% is amber, 100% or more is green.
+
+---------------------------------------------------------------
+MEASURE 9  (needs measures 1 and 5)
+FORMULA:
+Average Price per Unit = DIVIDE ( [Total Sales], [Units Supplied] )
+FORMAT:      Currency, € Euro, 2 decimals
+DESCRIPTION: Average sales value per pack, vial, pen, or syringe.
+
+---------------------------------------------------------------
+MEASURE 10
+FORMULA:
+Active Sites = DISTINCTCOUNT ( Sales[SiteID] )
+FORMAT:      Whole number
+DESCRIPTION: Number of hospital pharmacies with at least one sale in the selected period.
