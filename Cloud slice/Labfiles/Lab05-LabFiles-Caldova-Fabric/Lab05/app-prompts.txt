@@ -1,0 +1,36 @@
+CALDOVA PHARMACY PULSE - PROMPTS FOR POWER BI DESKTOP FOR APPS
+Send one prompt at a time, and check the result before you send the next one.
+
+PROMPT 1 - First version of the app
+Create an app called "Caldova Pharmacy Pulse" for Caldova's four regional account managers, who review hospital pharmacy performance every Monday. Use only the CaldovaPharmacyPulse semantic model and its measures; don't calculate your own totals and don't add sample or mock data.
+Create two pages:
+1. Overview: KPI cards for Total Sales, Sales Target, Target Attainment %, Gross Margin %, and Units Supplied; a line chart of Total Sales and Sales Target by week (Calendar[WeekStart]); and a bar chart of Total Sales by product category. Add filters for Region and Month.
+2. Sites: a table of the 12 hospital pharmacies with site name, city, region, Total Sales, Sales Target, Target Attainment %, and Gross Margin %, sorted from the lowest to the highest Target Attainment %. Show Target Attainment % below 95% in red.
+Use the semantic model's format strings for all numbers. Use Caldova branding: deep teal (#0B5563) header, white background, clean layout. Amounts in euros.
+
+PROMPT 2 - Site detail view
+When I select a site in the Sites table, open a site detail panel. Show the site's KPI cards, a line chart of its weekly Total Sales and Sales Target, and a table of Total Sales by product category by month. Keep the Region and Month filters working.
+
+PROMPT 3 - Watch list
+On the Overview page, add a "Watch list" with the three hospital pharmacies that have the lowest Target Attainment % for the current filters. For each site, show the site name, region, Target Attainment %, and Target Gap. Selecting a site opens its site detail panel.
+
+PROMPT 4 - Conditional colors (pin the Target Attainment % card first)
+Color this card by its value: red below 95%, amber from 95% to 100%, and green at 100% or more. Don't change any other element.
+
+PROMPT 5 - Explain the Fabric connection (don't change the app)
+Don't change the app. Explain how this app gets its data from Microsoft Fabric:
+1. Which connector does the project use, and in which file is it configured? Show the connector configuration (name, type, workspace ID, item ID, authentication type, and operations).
+2. Which Fabric workspace and semantic model does it point to?
+3. Show the DAX query that the Overview page sends for the KPI cards, and say which measures it uses.
+4. Whose permissions are used when the app queries the semantic model?
+
+PROMPT 6 - Security review (Fabric App security review)
+Review this app for data exposure before I share it. Check:
+1. Over-fetching from the semantic model: queries that return full tables, raw transaction rows, or more columns than the UI needs, instead of measures and aggregates.
+2. Workspace IDs, item IDs, tenant IDs, tokens, or secrets that are hard-coded in UI code, logged, or shown in error messages.
+3. console.log or console.debug calls, verbose error objects, or debug pages that could leak data.
+4. Filtering done in the browser on data that should be filtered in the DAX query.
+List each finding with the file, the risk (High, Medium, Low), and a fix. Then fix only the High findings, and tell me what you changed. Don't change the layout.
+
+PROMPT 7 - Footer for the published version
+Add a small footer on every page with the text "Data: CaldovaPharmacyPulse semantic model (Direct Lake on the CaldovaPharmacyLH lakehouse in Microsoft Fabric). Figures in EUR. Synthetic data for training."
