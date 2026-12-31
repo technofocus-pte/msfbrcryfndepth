@@ -1,502 +1,742 @@
-# Usecase 2 - Build and Deploy the Contoso Chef Application with Rayfin
+## Use Case 02: Build and deploy the Contoso Chef application with Rayfin, and analyze its data with a Fabric data agent"
+
 
 ## Scenario
 
-Contoso Chef is a modern recipe-sharing platform that enables food enthusiasts to discover recipes, create and manage their own culinary content, upload recipe images, and collaborate with other users through likes and comments. To accelerate application development while minimizing infrastructure complexity, Contoso Chef leverages **Rayfin on Microsoft Fabric** to provide a fully managed backend, authentication, database services, and application hosting.
+**Contoso Chef** is a recipe-sharing platform for home cooks. Members discover recipes from around the world, save their own private recipes, upload cover images, and like and comment on each other's dishes.
 
-As a developer, your goal is to deploy the Contoso Chef application to Microsoft Fabric, connect it to a managed Rayfin backend, and explore how Rayfin simplifies the process of building, deploying, and maintaining scalable full-stack applications. Throughout this lab, you will provision Fabric resources, deploy the application, validate Microsoft SSO authentication, create recipes, and learn how to update and redeploy application components efficiently.
+The Contoso Chef engineering team wants to ship new features quickly without running its own servers, databases, identity provider, and web hosting. The team has chosen **Rayfin on Microsoft Fabric**: the developers describe the app's data and file storage in TypeScript, and one Rayfin command provisions a managed backend in a Fabric workspace, with a **SQL database**, a **data API** protected by access policies, **file storage** in OneLake, **Microsoft Entra single sign-on**, and **static web hosting**.
+
+The product and community team also wants answers about how the platform is used: *How many recipes are available? Which recipes use garlic? Which cuisine is the most popular?* Because the app's data already lives in Fabric, the team can answer these questions in natural language with a **Fabric data agent**, without building reports or exporting data.
+
+You're a **developer** at Contoso Chef. Your job is to deploy the app to Fabric with Rayfin, run it locally against the same backend, add a recipe, redeploy changes, inspect where the app keeps its data, and build a data agent over the app's database.
 
 ## Introduction
 
-Building modern applications often requires developers to manage multiple services, including authentication, databases, APIs, storage, and application hosting. Rayfin simplifies this process by providing a managed backend platform that integrates directly with Microsoft Fabric, enabling developers to focus on application functionality rather than infrastructure management.
+Building a modern application usually means managing many services: authentication, databases, APIs, file storage, and hosting. **Rayfin** removes this work. You define entities (tables) in **rayfin/data** and file folders in **rayfin/storage** with TypeScript decorators, and the Rayfin CLI turns them into a managed backend in your Fabric workspace. Local development and the deployed app share the same backend, so what you test locally is what your users get.
 
-In this lab, you will deploy the **Contoso Chef** sample application using Rayfin on Microsoft Fabric. You will create a Fabric workspace, configure the development environment, deploy a managed backend, launch the application, and explore its core recipe-sharing features. You will also learn how local development and production deployments can seamlessly share the same backend services, enabling rapid application development and deployment workflows. The Contoso Chef application demonstrates how Microsoft Fabric and Rayfin can be used together to build fast, secure, and resilient cloud-native applications with Microsoft Entra authentication and managed data services.
+A **Fabric data agent** lets people ask questions about data in plain language. The agent chooses a data source, generates a query (SQL for a SQL database), runs it, and returns an answer that you can trace back to the query. In this lab, you use the latest data agent features: the **preview runtime**, **Build agent with AI** to generate data source guidance, and **data source topics** that teach the agent Contoso Chef's business rules.
 
-### Objectives
+## Objectives
 
-- Create and configure a Microsoft Fabric workspace.
-- Validate the required development tools and environment.
-- Clone and configure the Contoso Chef application source code.
-- Install project dependencies and authenticate with Rayfin.
-- Deploy a managed backend and application using Rayfin on Microsoft Fabric.
-- Verify the deployment and access the application through Microsoft Entra SSO.
-- Run the application locally while connecting to the deployed Fabric backend.
-- Create, edit, and manage recipes within the Contoso Chef application.
-- Upload media assets and interact with recipe content through comments and likes.
-- Redeploy frontend and database updates using Rayfin deployment commands.
-- Understand how Rayfin accelerates full-stack application development on Microsoft Fabric.
+By completing this lab, you will be able to:
 
+-   Create a Microsoft Fabric workspace and prepare the development tools.
+-   Fork and clone the Contoso Chef source code, install its dependencies, and sign in to Rayfin.
+-   Deploy the app and its managed backend to Fabric with **npx rayfin up**.
+-   Open the deployed app and run it locally against the same Fabric backend, with Microsoft Entra sign-in.
+-   Create a recipe with a cover image, and redeploy the app, the frontend only, or the database schema only.
+-   Inspect the app's SQL database in the Fabric portal, and explain how Rayfin access policies differ from direct SQL access.
+-   Create a Fabric data agent over the app's SQL database, and improve it with the preview runtime, agent instructions, **Build agent with AI**, and data source topics.
+-   Test and publish the data agent.
 
-### Prerequisites
+## Architecture
 
-Before starting, make sure you have:
+![](./media/rId23.png){width="5.833333333333333in" height="1.7492268153980752in"}
 
-1. Node.js 20 or later installed. Check with "node -v" in a terminal. If it's missing or older, install it from nodejs.org.
+| **Component**                                    | **Role in the lab**                                                                               |
+|:-------------------------------------------------|:--------------------------------------------------------------------------------------------------|
+| GitHub repository **rayfin-on-microsoft-fabric** | Source code of the Contoso Chef app (React + Vite frontend and Rayfin schema)                     |
+| Visual Studio Code and the **Rayfin CLI**        | Sign in, deploy, redeploy, and run the app locally                                                |
+| App item **contoso-chef**                        | Hosts the web app and its data API, with Microsoft Entra sign-in                                  |
+| SQL database **contoso-chef**                    | Tables **Recipes**, **Likes**, **Comments**, and **Users**, plus the **storage** schema for files |
+| Data agent **Rayfin_agent**                      | Answers questions about the app's recipes in natural language                                     |
 
-1. Git installed, to clone the sample repository.
+## Prerequisites
 
-1. Access to a Microsoft Fabric workspace where you have permission to create an app (ask your Fabric admin if unsure).
+-   **Node.js 20 or later**, **npm**, **Git**, and **Visual Studio Code** are installed on the lab VM.
+-   A Microsoft Fabric capacity and the lab user, provided by the lab environment.
+-   A **GitHub account**. If you don't have one, create it in Task 0.
+-   The cover image file **Steamed Rice** in **C:\\LabFiles** on the lab VM.
 
-1. A terminal / command-line application (PowerShell, Terminal, etc.).
+> \[!Note\] The Contoso Chef sample is pinned to Rayfin **1.36.x**, which runs on Node.js 20 or later. New projects that you scaffold with **npm create \@microsoft/rayfin@latest** (as in Use Case 1) use Rayfin 2.x and need Node.js 22.13 or later.
 
-    - **GitHub Account: You are expected to have your own GitHub login credentials. If you do not have an account, please create one by visiting: +++https://github.com/signup?user_email=&source=form-home-signup+++**
+## Task 0: Create a GitHub account
 
+Skip this task if you already have a GitHub account.
 
-### Task 0: Create a GitHub account
+1.  Open the browser, go to +++https://github.com/+++, and select **Sign up**.
 
-In this task, you create a new **Github account** with the same tenant credentials that you have used in this lab.
+    ![](./media/rId28.png){width="5.833333333333333in" height="1.5907786526684164in"}
 
-1. Navigate to the GitHub with this link +++https://github.com/+++ and click on **Sign up** to proceed further.
+2.  On the **Sign up to GitHub** page, enter your **Email**, a **Password**, and a unique **Username**, and select **Continue**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/imga1.png)
+    ![](./media/rId31.png){width="5.833333333333333in" height="5.617283464566929in"}
 
-1. Now, to create a new GitHub account, enter the **email**, **password** and a unique **username** and click on **Continue** button.
+3.  Complete the verification puzzle. On the **Confirm your email address** page, enter the code that GitHub sent to your email, and select **Continue**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/imga2.png)
+    ![](./media/rId34.png){width="5.833333333333333in" height="4.038166010498688in"}
 
-1. Start the **verification** **puzzle** by following the instruction on the screen. Click on **Submit.**
+4.  On the **Sign in to GitHub** page, enter your username or email address and password, and select **Sign in**.
 
-1. Enter the **verification code** you've received on your mail.
+    ![](./media/rId37.png){width="5.833333333333333in" height="6.776563867016623in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/imga3.png)
+## Task 1: Create a Fabric workspace
 
-1. Now, with your credentials sign-in to GitHub and click on **Sign in.**
+In this task, you create the Fabric workspace that holds every item of this lab: the **contoso-chef** app, its SQL database, and the data agent.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/imga4.png)
+1.  Open a new browser tab, go to +++https://app.fabric.microsoft.com/+++, enter the username below, and select **Submit**.
 
-1. You have successfully created a new account on GitHub.
+|                       |                                                     |
+|:----------------------|:----------------------------------------------------|
+| Username              | +++@lab.CloudPortalCredential(User1).Username+++    |
+| Temporary Access Pass | +++@lab.CloudPortalCredential(User1).AccessToken+++ |
 
+![](./media/rId41.png){width="5.833333333333333in" height="3.1648031496062994in"}
 
-### Task 1: Create a Fabric workspace
+2.  On the **Enter Temporary Access Pass** page, enter the Temporary Access Pass, and select **Sign in**.
 
-In this task, you create a Fabric workspace. The workspace contains all the items needed for this lakehouse tutorial, which includes lakehouse, dataflows, Data Factory pipelines, the notebooks, Power BI datasets, and reports.
+    ![](./media/rId44.png){width="5.833333333333333in" height="4.628396762904637in"}
 
-1. Open your browser, navigate to the address bar, and type or paste the following URL: +++https://app.fabric.microsoft.com/+++ then press the **Enter** button and sign in with your credentials
+3.  If the Power BI home page opens, select the experience switcher at the bottom left, and select **Fabric**.
 
-    | Credential | Value |
-    |---|---|
-    | Username | +++@lab.CloudPortalCredential(User1).Username+++ |
-    | Password | +++@lab.CloudPortalCredential(User1).Password+++ |
+    ![](./media/rId47.png){width="5.833333333333333in" height="4.519174321959755in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image1.png)
+4.  On the **Welcome to Fabric** page, select the **New workspace** tile.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image2.png)
+    ![](./media/rId50.png){width="5.833333333333333in" height="3.1533202099737534in"}
 
-1. In the portal, switch to **Fabric** Mode before proceeding to create workspace.
+5.  In the **Create a workspace** pane, enter +++Rayfin-Fabric@lab.LabInstance.Id+++ as the **Name**, confirm that **This name is available** appears, and expand **Advanced**.
 
-    ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image3.png)
+    ![](./media/rId53.png){width="5.833333333333333in" height="5.619678477690289in"}
 
-1. In the Workspaces pane, click on **+New workspace** tile
+6.  Under the workspace type, select **Fabric**. Under **Details**, keep the Fabric capacity of the lab, and select **Apply**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image4.png)
+    ![](./media/rId56.png){width="5.833333333333333in" height="5.588081802274716in"}
 
-1. In the **Create a workspace** pane that appears on the right side, enter the following details, and click on the **Apply** button.
+7.  The new, empty workspace opens.
 
-    | Setting | Value |
-    |---|---|
-    | Name | +++Rayfin-Fabric@lab.LabInstance.Id+++ |
-    | Advanced | Under **License mode**, select **Fabric** |
-    | Default storage format | **Small dataset storage format** |
+    ![](./media/rId59.png){width="5.833333333333333in" height="3.087882764654418in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image5.png)
+8.  In the browser address bar, copy the **workspace ID**: the GUID after **/groups/** (for example, **https://app.fabric.microsoft.com/groups/0db46f22-....** ). Save it in Notepad. You need it in Task 6.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image6.png)
+    ![](./media/rId62.png){width="5.833333333333333in" height="2.5921423884514434in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image7.png)
+## Task 2: Fork the lab repository
 
-1. Once the workspace loads, copy the URL from the browser address bar. Remove anything after the workspace ID. The URL should look like https://app.fabric.microsoft.com/groups/*{workspace-id}*.
+1.  In the browser, go to +++https://github.com/technofocus-pte/rayfin-on-microsoft-fabric+++. If GitHub asks you to sign in, enter your GitHub username or email address and password, and select **Sign in**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image8.png)
+    ![](./media/rId66.png){width="5.833333333333333in" height="5.52569116360455in"}
 
+2.  On the **rayfin-on-microsoft-fabric** repository page, select **Fork**.
 
-### Task 2: Clone the lab repository
+    ![](./media/rId69.png){width="5.833333333333333in" height="2.921379046369204in"}
 
-1. Open your browser, navigate to the address bar, type or paste the following URL: +++https://github.com/technofocus-pte/rayfin-on-microsoft-fabric+++
+3.  On the **Create a new fork** page, keep your account as the **Owner** and **rayfin-on-microsoft-fabric** as the **Repository name**, keep **Copy the main branch only** selected, and select **Create fork**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image9.png)
+    ![](./media/rId72.png){width="5.833333333333333in" height="4.07722987751531in"}
 
-1. Click on **fork** to fork the repo. Give unique name to the repo and click on **Create repo** button.
+4.  In your fork, select **Code**. On the **Local** tab, under **HTTPS**, select the **Copy** icon next to the repository URL. Save the URL in Notepad.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image10.png)
+    ![](./media/rId75.png){width="5.833333333333333in" height="3.224482720909886in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image11.png)
+## Task 3: Prepare Visual Studio Code and validate the tools
 
-1. In your GitHub repository, click **Code** and then select the **Copy** icon next to the repository URL to copy the clone link for use in the upcoming steps.
+1.  In the Windows search box, enter +++Visual Studio Code+++, and select **Visual Studio Code**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image12.png)
+    ![](./media/rId79.png){width="5.833333333333333in" height="5.6712959317585305in"}
 
+2.  In Visual Studio Code, select **Sign In** in the upper-right corner.
 
-### Task 3: Validate Required Software Setup
+    ![](./media/rId82.png){width="5.833333333333333in" height="3.8964654418197724in"}
 
-1. In your Windows search box, type Visual Studio, then click on **Visual Studio Code**.
+3.  In the **Sign in to use GitHub Copilot** dialog, select **Continue with GitHub**.
 
-    ![A screenshot of a computer Description automatically > generated](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image13.png)
+    ![](./media/rId85.png){width="5.833333333333333in" height="6.515733814523185in"}
 
-1. Launch Visual Studio Code and sign in using the **Sign In** button located in the upper-right corner of the application window.
+4.  In the browser, on the **Sign in to GitHub to continue to Visual Studio Code** page, enter your GitHub username or email address and password, and select **Sign in**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image14.png)
+    ![](./media/rId88.png){width="5.833333333333333in" height="4.436304680664917in"}
 
-1. Click on **Continue with GitHub**
+5.  On the **Authorize Visual Studio Code** page, select **Continue**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image15.png)
+    ![](./media/rId91.png){width="5.833333333333333in" height="4.028898731408574in"}
 
-1. On the GitHub sign-in page, enter the provided username or email address and password, then click **Sign in** to authenticate and connect GitHub with Visual Studio Code.
+6.  When the browser shows **This site is trying to open Visual Studio Code**, select **Open**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image16.png)
+    ![](./media/rId94.png){width="5.833333333333333in" height="2.955722878390201in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image17.png)
+7.  In Visual Studio Code, select **... (More)** on the menu bar, and select **Terminal \> New Terminal**.
 
-1. Click **Open** to open the selected repository and begin working in Visual Studio Code.
+    ![](./media/rId97.png){width="5.833333333333333in" height="3.0838484251968503in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image18.png)
+8.  In the terminal, run the following commands to go to the **Labfiles** folder:
 
-1. In Visual Studio Code, click the **More Actions (⋯)** menu, select **Terminal**, and then choose **New Terminal** to open a new integrated terminal window
+    +++cd C:\\Labfiles+++
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image19.png)
+    ![](./media/rId100.png){width="5.833333333333333in" height="3.54455927384077in"}
 
-1. In the terminal, navigate to the **Labfiles** directory
+9.  Run the following commands, one at a time, and confirm that each one returns a version number:
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image20.png)
+    +++node --version+++
 
-1. Run the following commands in your terminal and confirm each returns a version number:
+    +++npm --version+++
 
-    - `node --version`
-    - `npm --version`
-    - `git --version`
-    - `copilot --version`
+    +++git --version+++
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image21.png)
+    +++copilot --version+++
 
+    ![](./media/rId103.png){width="5.833333333333333in" height="6.020160761154855in"}
 
-### Task 4: Get the source code
+## Task 4: Get the source code
 
-1. Clone the repository and move into the app's source folder:
+1.  In the terminal, run the following command to clone your fork. Replace **\<youraccount\>** with your GitHub username, or paste the URL that you copied in Task 2.
 
-    `git clone https://github.com/<youraccount>/rayfin-on-microsoft-fabric.git`
+    +++git clone https://github.com/\<youraccount\>/rayfin-on-microsoft-fabric.git+++
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image22.png)
+    ![](./media/rId107.png){width="5.833333333333333in" height="2.897055993000875in"}
 
-1. Change the directory
+2.  Run the following command to go to the repository folder:
 
-    `cd rayfin-on-microsoft-fabric/src`
+    +++cd rayfin-on-microsoft-fabric+++
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image23.png)
+    ![](./media/rId110.png){width="5.833333333333333in" height="2.9227865266841646in"}
 
-    All remaining commands are run from this "src" folder.
+3.  Run the following command to go to the app's **src** folder. Run all remaining commands from this folder.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image24.png)
+    +++cd src+++
 
+    ![](./media/rId113.png){width="5.833333333333333in" height="1.8274168853893262in"}
 
-### Task 5: Install dependencies
+> \[!Note\] If you run a Rayfin command from the repository root instead of **src**, npm returns the error **E404 Not Found - GET https://registry.npmjs.org/rayfin**. Run **cd src** and try again.
 
-1. In the integrated terminal, run the following command to install all required project dependencies:
+## Task 5: Install dependencies and sign in to Rayfin
 
-    `npm install`
+1.  In the terminal, run the following command to install the packages that the app needs, such as React, Vite, and the Rayfin CLI:
 
-    This downloads all the packages the app needs (React, Vite, Rayfin CLI, etc.).
+    +++npm install+++
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image25.png)
+2.  Wait until the command finishes. It reports the number of packages added. You can ignore the **vulnerabilities** and **install-scripts** warnings in this lab.
 
-1. In the integrated terminal, run the following command to sign in to Rayfin and authenticate your deployment environment
+    ![](./media/rId117.png){width="5.833333333333333in" height="3.9131944444444446in"}
 
-    `npx rayfin login`
+3.  Run the following command to sign in to Rayfin:
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image26.png)
+    +++npx rayfin login+++
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image27.png)
+    ![](./media/rId120.png){width="5.833333333333333in" height="2.5888199912510936in"}
 
-1. If your account has access to more than one Fabric tenant, pin to the right one:
+4.  Complete the sign-in in the browser window that opens with the lab user. The terminal shows **Signed in successfully** with your **User** and **Tenant**.
 
-    `npx rayfin login --tenant <tenant-id>`
+    ![](./media/rId123.png){width="5.833333333333333in" height="2.5606014873140857in"}
 
-    This opens a browser sign-in prompt — complete it with your Fabric/Entra ID credentials.
+> \[!Note\] If your account has access to more than one Fabric tenant, sign in to the correct tenant with **npx rayfin login --tenant \<tenant-id\>**.
 
+## Task 6: Deploy the backend and the app
 
-### Task 6: Deploy the backend and the app
+1.  Run the following command. Replace **\<workspace-id\>** with the workspace ID that you saved in Task 1.
 
-1. After signing in, run the following command to start the deployment process:
+    +++npx rayfin up --workspace-id \<workspace-id\>+++
 
-1. In the integrated terminal, run the following command, replacing ***{workspace-id}*** with the **Microsoft Fabric workspace ID** that you saved in Task 1
+    ![](./media/rId127.png){width="5.833333333333333in" height="1.7798206474190725in"}
 
-    `npx rayfin up --workspace-id <workspace-id>`
+2.  Rayfin creates the Rayfin item **contoso-chef** in your workspace and applies the runtime settings.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image28.png)
+    ![](./media/rId130.png){width="5.833333333333333in" height="2.45419072615923in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image29.png)
+This single command:
 
-    This single command:
-    - Provisions a Rayfin item in your Fabric workspace
-    - Applies the database schema
-    - Builds the Vite frontend (npm run build:fabric)
-    - Deploys the static site bundle
-    - Writes the live URLs and publishable key into a new .env.fabric file
+-   Creates a Rayfin item (the **contoso-chef** app) in your Fabric workspace.
+-   Applies the database schema to a new SQL database.
+-   Builds the Vite frontend and deploys the static site.
+-   Writes the live URLs and the publishable key to a new **.env.fabric** file.
 
-    This can take a few minutes the first time.
+The first deployment can take a few minutes.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image30.png)
+3.  Wait until the terminal shows **Project "contoso-chef" is now deployed to Fabric!** and the **Deployment details**.
 
+    ![](./media/rId133.png){width="5.833333333333333in" height="2.9540266841644796in"}
 
-1. Copy the application **URL** and keep it available for use in the next tasks.
+4.  Under **Next steps**, copy the URL after **Your app is live at** (for example, **https://zesty-cave-....webapp.fabricapps.net**), and save it in Notepad. This is the app's **hosting URL**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image31.png)
+    ![](./media/rId136.png){width="5.833333333333333in" height="2.9540266841644796in"}
 
+## Task 7: Open and verify the deployed app
 
-### Task 7: Open and verify the deployed app
+1.  In the terminal, run the following command to check the deployment:
 
-1. Check the deployment status and get the hosting URL:
+    +++npx rayfin up status+++
 
-    `npx rayfin up status`
+2.  Review the output: the **AppBackend** type, the **SQL Database** **contoso-chef**, the **Endpoint Health** status **Reachable**, and the **Deployment registry** values.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image32.png)
+    ![](./media/rId140.png){width="5.833333333333333in" height="2.555680227471566in"}
 
-    Open the printed URL in a browser and sign in with your Microsoft Fabric account. On first sign-in, the app automatically imports a 100-recipe catalogue into the database (takes about 30 seconds, with a progress banner). This "self-seeding" is idempotent, so revisiting later won't create duplicates.
+3.  In the Fabric portal, open the **Rayfin-Fabric@lab.LabInstance.Id** workspace. Notice the **contoso-chef** app, with its **SQL analytics endpoint** and **SQL database**.
 
-    >[!Knowledge] **Note on anonymous access:** At release, unauthenticated (anonymous)
-    > access to Fabric data sources is not supported. Every visitor —
-    > including the discover page and "unlisted" recipe links — must sign in
-    > via Microsoft Fabric SSO.
+    ![](./media/rId143.png){width="5.833333333333333in" height="2.2281266404199473in"}
 
-1. Open the Microsoft Fabric portal at +++https://app.fabric.microsoft.com+++.
+4.  Select the **contoso-chef** app.
 
-1. Open the Rayfin_Fabric@lab.LabInstance.Id workspace you created in Exercise 1.
+    ![](./media/rId146.png){width="5.833333333333333in" height="2.0405807086614174in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image33.png)
+5.  The app opens inside Fabric. On first sign-in, the app imports a catalogue of 100 recipes into the database. The banner **Importing sample recipes...** shows the progress; it takes about 30 seconds. The import runs only once, so it doesn't create duplicates when you open the app again.
 
-1. Select **contoso-chef** app
+    ![](./media/rId149.png){width="5.833333333333333in" height="2.7198140857392827in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image34.png)
+6.  When the import finishes, scroll down to the **Discover** section to see the public recipes.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image35.png)
+    ![](./media/rId152.png){width="5.833333333333333in" height="3.0061297025371827in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image36.png)
+> \[!Knowledge\] Anonymous access isn't supported. Every visitor, including visitors of the Discover page and of unlisted recipe links, must sign in with Microsoft Entra.
 
+## Task 8: Run the app locally against the deployed backend
 
-### Task 8: Run the app locally against the deployed backend
+1.  In the Visual Studio Code terminal, run the following command to start the app locally with hot reload:
 
-1. For local development with hot-reload:
+    +++npm run dev+++
 
-    `npm run dev`
+    ![](./media/rId156.png){width="5.833333333333333in" height="3.740442913385827in"}
 
-    This regenerates a .env file from .env.fabric and starts the Vite dev server at http://localhost:5173, connected to the same Fabric backend you deployed in Step 4. Sign in via the popup that appears.
+The command creates **.env.local** from the deployment values and starts the Vite development server, connected to the same Fabric backend that you deployed in Task 6.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image37.png)
+2.  Copy the **Local** URL from the terminal (**http://localhost:5173/**), and open it in a new browser tab.
 
-1. Copy the local frontend URL shown in the terminal, which should be similar to http://localhost:5173, and open it in a new browser tab.
+    ![](./media/rId159.png){width="5.833333333333333in" height="3.9200076552930883in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image38.png)
+3.  On the **Welcome back** page, select **Continue with Microsoft Fabric**.
 
-1. Select the **Sign in with Microsoft** button, sign in with the same Microsoft account you used for Fabric:
+    ![](./media/rId162.png){width="5.833333333333333in" height="2.4801673228346455in"}
 
-    - **Username**: +++@lab.CloudPortalCredential(User1).Username+++
-    - **TAP**: +++@lab.CloudPortalCredential(User1).AccessToken+++
+4.  A sign-in pop-up window opens. If you're asked to sign in, use the same account as for Fabric.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image39.png)
+    ![](./media/rId165.png){width="5.833333333333333in" height="3.751126421697288in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image40.png)
+5.  The app opens on **localhost:5173**, signed in with your account.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image41.png)
+    ![](./media/rId168.png){width="5.833333333333333in" height="2.7732163167104114in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image42.png)
+6.  Select **Discover** to see the public recipes. They come from the same SQL database in Fabric as the deployed app.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image43.png)
+    ![](./media/rId171.png){width="5.833333333333333in" height="2.951350612423447in"}
 
+    ![](./media/rId174.png){width="5.833333333333333in" height="2.4891010498687662in"}
 
-1. In the terminal output from the **npx rayfin up** command you ran in Task 6, Step 3, find the **static hosting URL** printed by the CLI. The URL should look similar to https://*{random-prefix}*.webapp.rayfin….com.
+7.  In a new browser tab, open the **hosting URL** that you saved in Task 6, and select **Sign in**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image44.png)
+    ![](./media/rId177.png){width="5.833333333333333in" height="2.657405949256343in"}
 
-1. Open the hosting URL in a new browser tab. The app displays the same auth page as your local frontend, including the **Sign in with Microsoft** button, because both use the same Fabric backend.
+8.  On the **Welcome back** page, select **Continue with Microsoft Fabric**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image44.png)
+    ![](./media/rId180.png){width="5.833333333333333in" height="2.347322834645669in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image45.png)
+9.  The deployed app shows the same recipes as your local app, because both use the same Fabric backend.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image46.png)
+    ![](./media/rId183.png){width="5.833333333333333in" height="2.7539610673665793in"}
 
+## Task 9: Create a recipe with a cover image
 
-### Task 9: Explore core features
+1.  In the app, select **My recipes**. The page shows **No recipes yet**. Select **Create a recipe** (or **+ New recipe**).
 
-1. Browsing the discover page (public recipes) and select My recipes
+    ![](./media/rId187.png){width="5.833333333333333in" height="2.691347331583552in"}
 
-1. Then, click **My recipes** in the navigation menu and create your own recipe
+2.  On the **New recipe** page, under **Basics**, enter the following values:
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image47.png)
+| **Field**      | **Value**                                                                                      |
+|:---------------|:-----------------------------------------------------------------------------------------------|
+| Name           | +++steamed rice+++                                                                             |
+| Description    | +++Fluffy, fool-proof steamed white rice --- a simple side that pairs with almost anything.+++ |
+| Type           | **main**                                                                                       |
+| Visibility     | **Private --- only me** (default)                                                              |
+| Cuisine        | +++Global / Asian+++                                                                           |
+| Origin country | Leave empty, or enter a country                                                                |
 
-1. Enter the details for a new recipe of your choice. For this lab, a sample recipe is used to demonstrate the recipe creation process.
+![](./media/rId190.png){width="5.833333333333333in" height="2.53454615048119in"}
 
-    **Description**: `Fluffy, fool-proof steamed white rice — a simple side that pairs with almost anything.`
+3.  Under **Timing & yield**, enter **Servings** +++4+++, **Prep (min)** +++15+++, **Cook (min)** +++30+++, and **Difficulty (1-3)** +++1+++. The form shows **Total time: 45 min**.
 
-    **Type**: main (or "side", if that option exists)
+    ![](./media/rId193.png){width="5.833333333333333in" height="3.6512325021872267in"}
 
-    **Cuisine**: `Global / Asian`
+4.  Under **Ingredients**, select **+ Add ingredient** for each ingredient, and enter the amount, unit, and name:
 
-    **Origin country**: (optional — leave blank or pick where you learned it)
+| **Amount** | **Unit** | **Ingredient**                        |
+|:-----------|:---------|:--------------------------------------|
+| 1          | cup      | +++white rice (basmati or jasmine)+++ |
+| 2          | cup      | +++water+++                           |
+| 1/2        | tsp      | +++salt+++                            |
 
-    For the ingredients and steps sections further down the form:
+5.  Under **Steps**, enter each step in its own box:
 
+-   +++Rinse the rice under cold water until it runs clear, to remove excess starch.+++
+
+-   +++Add rice, water, and salt to a pot; bring to a boil uncovered.+++
+
+-   +++Reduce heat to low, cover tightly, and simmer for 15 minutes without lifting the lid.+++
+
+-   +++Remove from heat and let it rest, covered, for 5 minutes.+++
+
+-   +++Fluff with a fork before serving.+++
+
+    ![](./media/rId196.png){width="5.833333333333333in" height="2.969568022747157in"}
+
+6.  Scroll down to **Cover image (optional)**, and select **Choose File**.
+
+    ![](./media/rId199.png){width="5.833333333333333in" height="2.7069936570428696in"}
+
+7.  In the **Open** dialog, go to **C:\\LabFiles**, select the **Steamed Rice** image, and select **Open**.
+
+    ![](./media/rId202.png){width="5.833333333333333in" height="4.437320647419073in"}
+
+8.  Confirm the image preview, and select **Save recipe**.
+
+    ![](./media/rId205.png){width="5.833333333333333in" height="3.0411286089238847in"}
+
+9.  The recipe page opens with the **PRIVATE** tag, your name as the author, and the cover image. Optionally, select the like button and add a comment.
+
+    ![](./media/rId208.png){width="5.833333333333333in" height="2.702451881014873in"}
+
+## Task 10: Redeploy after changes
+
+Rayfin lets you redeploy everything, or only the part that changed.
+
+1.  In the Visual Studio Code terminal, press **Ctrl + C** to stop the local development server. Then run the following command to redeploy the backend and the frontend:
+
+    +++npx rayfin up+++
+
+    ![](./media/rId212.png){width="5.833333333333333in" height="3.37829615048119in"}
+
+2.  To redeploy only the frontend (the static web app) after UI changes, run:
+
+    +++npx rayfin up staticapp deploy+++
+
+The output ends with **Static content deployed** and the **Hosting URL**.
+
+![](./media/rId215.png){width="5.833333333333333in" height="3.6289271653543307in"}
+
+3.  To apply only database schema changes, run:
+
+    +++npx rayfin up db apply+++
+
+The output analyzes each entity field and ends with **Configuration applied successfully**.
+
+![](./media/rId218.png){width="5.833333333333333in" height="3.244073709536308in"}
+
+4.  Open the hosting URL in the browser, and select **My recipes**.
+
+    ![](./media/rId221.png){width="5.833333333333333in" height="3.127942913385827in"}
+
+5.  Verify that your **steamed rice** recipe is still there with the **PRIVATE** tag. Redeploying doesn't remove data.
+
+    ![](./media/rId224.png){width="5.833333333333333in" height="2.867257217847769in"}
+
+    ![](./media/rId227.png){width="5.833333333333333in" height="2.867257217847769in"}
+
+6.  In the Fabric portal, open the **Rayfin-Fabric@lab.LabInstance.Id** workspace, select the **contoso-chef** app, and select **My recipes**. The app in Fabric shows the same recipe.
+
+    ![](./media/rId230.png){width="5.833333333333333in" height="2.923601268591426in"}
+
+## Task 11: Inspect the app's data in Fabric
+
+In this task, you look at where Rayfin keeps the app's records. Rayfin turns the classes in **rayfin/data** into tables in a **SQL database in Fabric**, and the **\@blob** folders in **rayfin/storage** into file storage.
+
+1.  In Visual Studio Code, select **File \> Open Folder**, open **C:\\Labfiles\\rayfin-on-microsoft-fabric**, and in the **Explorer**, open **src \> rayfin \> data \> Recipe.ts**.
+
+2.  Review the **\@authenticated** policy. A signed-in user can see a recipe when they created it (**claims.sub.eq(item.user_id)**) or when its **visibility** isn't **private**. Notice also that **ingredients**, **steps**, and **allergens** are stored as JSON text.
+
+    ![](./media/rId234.png){width="5.833333333333333in" height="3.9010411198600177in"}
+
+3.  Open **src \> rayfin \> storage \> RecipeImage.ts**. The **RecipeImage** folder uses **\@blob()** and \*\*@authenticated('\*')\*\* without a policy, so every signed-in user can read and upload cover images.
+
+    ![](./media/rId237.png){width="5.833333333333333in" height="3.007136920384952in"}
+
+4.  In the Fabric portal, open the **Rayfin-Fabric@lab.LabInstance.Id** workspace. Notice the **SQL analytics endpoint** and the **SQL database** that **npx rayfin up** created under the **contoso-chef** app.
+
+    ![](./media/rId240.png){width="5.833333333333333in" height="2.914640201224847in"}
+
+5.  Select the **contoso-chef** SQL database.
+
+    ![](./media/rId243.png){width="5.833333333333333in" height="2.914640201224847in"}
+
+> \[!Alert\] The banner **This is a child item of a Fabric App. Please do not edit the schema in the portal since it can break the app** appears. In this task, you only read data.
+
+6.  In the **Explorer**, notice the two schemas: **dbo** (the app's tables) and **storage** (file metadata). On the ribbon, select **New Query**.
+
+    ![](./media/rId246.png){width="5.833333333333333in" height="3.030767716535433in"}
+
+7.  Enter the following query, and select **Run**. It lists the app's tables.
+
+    ``` sql
+    SELECT TABLE_SCHEMA, TABLE_NAME
+    FROM INFORMATION_SCHEMA.TABLES
+    ORDER BY TABLE_SCHEMA, TABLE_NAME;
     ```
-    - Ingredients:
 
-    1 cup white rice (basmati or jasmine)
+8.  On the **Results** tab, verify the tables **dbo.Comments**, **dbo.Likes**, **dbo.Recipes**, and **dbo.Users**, and the **storage** table **objects**.
 
-    2 cups water
+    ![](./media/rId249.png){width="5.833333333333333in" height="2.7006167979002624in"}
 
-    1/2 tsp salt
+9.  Replace the query with the following query, and select **Run**:
 
-    1 tsp butter or oil (optional)
+    +++SELECT visibility, COUNT(\*) AS recipes FROM dbo.Recipes GROUP BY visibility;+++
+
+10. Verify that the result shows **100 public** recipes (the seeded catalogue) and **1 private** recipe (the recipe that you created in Task 9).
+
+    ![](./media/rId252.png){width="5.833333333333333in" height="3.0024103237095363in"}
+
+> \[!Important\] Rayfin access policies (**\@authenticated** with **policy**) are enforced by the app's data API, not by the SQL database. A workspace member who queries the database directly, or a data agent that you connect to it, can see **every** row, including other users' **private** recipes. Give workspace access only to people who should see all the app's data. In the next task, you use agent instructions to focus answers on public recipes; instructions guide the agent, but they aren't a security boundary.
+
+## Task 12: Create and improve a data agent
+
+In this task, you create a Fabric data agent over the app's SQL database, and improve it with the preview runtime, agent instructions, **Build agent with AI**, and data source topics.
+
+### Create the data agent
+
+1.  In the left navigation pane, select the **Rayfin-Fabric@lab.LabInstance.Id** workspace.
+
+    ![](./media/rId256.png){width="5.833333333333333in" height="3.5470647419072616in"}
+
+2.  Select **+ New item**. In the **New item** pane, enter +++data agent+++ in the search box, and select **Data agent**.
+
+    ![](./media/rId259.png){width="5.833333333333333in" height="2.525660542432196in"}
+
+3.  In the **Create data agent** dialog, enter +++Rayfin_agent+++, and select **Create**.
+
+    ![](./media/rId262.png){width="5.833333333333333in" height="3.347638888888889in"}
+
+4.  On the **Build your data agent** page, select **Add a data source**.
+
+    ![](./media/rId265.png){width="5.833333333333333in" height="2.9814807524059495in"}
+
+5.  In the **OneLake catalog** (**Add a data source**), select the **contoso-chef** SQL database, and select **Add**.
+
+    ![](./media/rId268.png){width="5.833333333333333in" height="3.131026902887139in"}
+
+6.  The database appears in the **Explorer** with the message **No tables selected yet**.
+
+    ![](./media/rId271.png){width="5.833333333333333in" height="3.1396150481189853in"}
+
+7.  Expand **contoso-chef \> Schemas \> dbo \> Tables**, and select the check boxes of all tables: **Comments**, **Likes**, **Recipes**, and **Users**.
+
+    ![](./media/rId274.png){width="5.833333333333333in" height="3.0283202099737534in"}
+
+### Switch to the preview runtime
+
+8.  On the ribbon, open the **Runtime** list, which shows **Standard**, and select **Preview runtime**.
+
+    ![](./media/rId278.png){width="5.833333333333333in" height="1.8364195100612424in"}
+
+> \[!Note\] The **preview runtime** contains the latest data agent improvements before they become generally available: **Advanced NL2SQL** (multi-step reasoning and clarifying questions for ambiguous requests), results of up to **1,000 rows**, and two settings for SQL sources: **schema object descriptions** and **topics**. Use the standard runtime for production agents.
+
+### Add agent instructions
+
+9.  On the ribbon, select **Agent instructions**, and paste the following text into the **Agent instructions** box:
+
+    ``` text
+    You answer questions about the Contoso Chef recipe-sharing app.
+    Unless the user explicitly asks about private or unlisted recipes, include only recipes where visibility = 'public'.
+    A recipe's likes are the rows in the Likes table with the same recipe_id. Comments are the rows in the Comments table with the same recipe_id.
+    Show recipe names, not IDs. Never show user_id or recipe_user_id values.
     ```
 
+    ![](./media/rId282.png){width="5.833333333333333in" height="2.9463724846894137in"}
+
+10. The instructions are saved automatically. Select the tab icon above the chat pane, and select **Close all** to close the **Agent instructions** tab.
+
+    ![](./media/rId285.png){width="5.833333333333333in" height="2.776233595800525in"}
+
+### Generate data source instructions with Build agent with AI
+
+**Build agent with AI** explores the schema, runs **read-only** test queries, and proposes data source descriptions, data source instructions, agent instructions, and example queries. It saves a proposal only when you reply **save**.
+
+11. On the ribbon, select **Build agent with AI**.
+
+    ![](./media/rId289.png){width="5.833333333333333in" height="2.1368624234470692in"}
+
+12. Enter the following prompt, and select **Send**:
+
++++Explore the schema of the contoso-chef database. Explain how Recipes, Likes and Comments are joined, and how the JSON columns ingredients, steps and allergens are structured. Run read-only sample queries to check.+++
+
+![](./media/rId292.png){width="5.833333333333333in" height="2.568286307961505in"}
+
+13. Review the answer. The assistant explains the joins and the JSON columns, and reports that there are no **Likes** or **Comments** rows yet, so it can't demonstrate those joins with data.
+
+    ![](./media/rId295.png){width="5.833333333333333in" height="2.5831397637795277in"}
+
+14. Enter the following prompt, and select **Send**:
+
++++Generate a Data Source Description and Data Source Instructions for the contoso-chef database. Include the join keys, how to read the JSON columns with OPENJSON, and that total time is prepTimeMinutes + cookTimeMinutes. Don't change the Agent Instructions.+++
+
+![](./media/rId298.png){width="5.833333333333333in" height="3.039543963254593in"}
+
+15. Review the proposal. The assistant ends with **Ready to save? Reply "save" to write this configuration, or tell me what you'd like to change.** Enter +++save+++, and select **Send**.
+
+    ![](./media/rId301.png){width="5.833333333333333in" height="3.2225109361329833in"}
+
+16. The assistant confirms that the **Data Source Instructions** are saved. If it says that the next pending item is the **Data Source Description**, enter +++save+++ again to save it too.
+
+    ![](./media/rId304.png){width="5.833333333333333in" height="2.884258530183727in"}
+
+> \[!Important\] During the preview, saving a proposal **replaces** the existing configuration block of that type. If the assistant proposes new **Agent Instructions**, don't save them, so that you keep the instructions that you added in step 9.
+
+### Add data source topics
+
+**Topics** hold subject-based guidance. The agent searches the topics and uses only the relevant ones for each question. You create three topics.
+
+17. In the **Explorer**, select the **Setup** tab. Under **contoso-chef**, select **Data source topics**.
+
+    ![](./media/rId308.png){width="5.833333333333333in" height="4.435990813648294in"}
+
+18. The page shows **No topics added yet for contoso-chef**. Select **New topic**.
+
+    ![](./media/rId311.png){width="5.833333333333333in" height="3.380497594050744in"}
+
+19. In the **New topic** dialog, enter +++Recipe popularity+++ as the **Topic name**, and select **Create**.
+
+    ![](./media/rId314.png){width="5.833333333333333in" height="1.6407086614173227in"}
+
+20. Paste the following text into the topic editor. The topic is saved automatically.
+
+    ``` text
+    ## Recipe popularity
+    - Popularity = number of rows in Likes per recipe (Likes.recipe_id = Recipes.id).
+    - Comment activity = number of rows in Comments per recipe (Comments.recipe_id = Recipes.id).
+    - Rank recipes by likes, then by comments. Show recipe name, cuisine, likes and comments.
     ```
-    - Steps:
 
-    - Rinse the rice under cold water until it runs clear, to remove excess starch.
-    - Add rice, water, salt, and butter/oil to a pot; bring to a boil uncovered.
-    - Once boiling, reduce heat to low, cover tightly, and simmer for 15 minutes without lifting the lid.
-    - Remove from heat and let it rest, covered, for 5 minutes.
-    - Fluff with a fork before serving.
+    ![](./media/rId317.png){width="5.833333333333333in" height="2.9983595800524934in"}
+
+21. Select **...** next to **Data source topics**, and select **New topic**.
+
+    ![](./media/rId320.png){width="5.833333333333333in" height="4.4022320647419075in"}
+
+22. Enter +++Ingredients and allergens+++ as the **Topic name**, and select **Create**.
+
+    ![](./media/rId323.png){width="5.833333333333333in" height="1.7892497812773402in"}
+
+23. Paste the following text into the topic editor:
+
+    ``` text
+    ## Ingredients and allergens
+    - Recipes.ingredients is a JSON array of objects with name, amount, unit and notes.
+      To find recipes that use an ingredient, use
+      OPENJSON(Recipes.ingredients) WITH (name nvarchar(200) '$.name') and compare names with LIKE, case-insensitive.
+    - Recipes.allergens is a JSON array of strings, for example ["egg","gluten"]. '[]' means no allergens.
+      To find recipes without an allergen, exclude recipes where OPENJSON(Recipes.allergens) contains that value.
     ```
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image48.png)
+    ![](./media/rId326.png){width="5.833333333333333in" height="3.0024103237095363in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image49.png)
+24. Select **...** next to **Data source topics**, and select **New topic** again.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image50.png)
+    ![](./media/rId329.png){width="5.833333333333333in" height="3.7410290901137357in"}
 
-1. Liking and commenting on recipes
+25. Enter +++Cooking time and difficulty+++ as the **Topic name**, and select **Create**.
 
-1. Uploading a cover image when creating/editing a recipe. Browse to **C:\LabFiles** on your VM, then select ***SteamredRice*** file and click on **Open** button.
+    ![](./media/rId332.png){width="5.833333333333333in" height="1.559686132983377in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image51.png)
+26. Paste the following text into the topic editor:
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image52.png)
+    ``` text
+    ## Cooking time and difficulty
+    - Total time in minutes = prepTimeMinutes + cookTimeMinutes. "Quick" means a total time of 30 minutes or less.
+    - difficulty is an integer; a higher value means a harder recipe.
+    ```
 
-1. Click **Save recipe**
+    ![](./media/rId335.png){width="5.833333333333333in" height="3.4453116797900263in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image53.png)
+27. On the ribbon, select **Test data agent**. Verify that **Data source topics** shows the three topics: **Cooking time and difficulty**, **Ingredients and allergens**, and **Recipe popularity**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image54.png)
+    ![](./media/rId338.png){width="5.833333333333333in" height="3.4453116797900263in"}
 
+### Test the data agent
 
-### Task 10: Redeploying after changes
+28. In the chat box, enter +++How many recipes are available in the Contoso Chef application?+++, and select **Send**.
 
-1. Deploy the updated backend API metadata and frontend:
+    ![](./media/rId342.png){width="5.833333333333333in" height="2.9895516185476816in"}
 
-    `npx rayfin up`
+29. The agent counts only public recipes, as the agent instructions say, and returns **100 public recipes**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image55.png)
+    ![](./media/rId345.png){width="5.833333333333333in" height="3.066550743657043in"}
 
-1. To redeploy only the frontend (static web application) after making UI changes, run the following command in the integrated terminal
+30. Enter +++What are the newest recipes added to the platform?+++, and select **Send**.
 
-    `npx rayfin up staticapp deploy` \# Redeploy frontend only
+    ![](./media/rId348.png){width="5.833333333333333in" height="2.7573293963254595in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image56.png)
+31. The agent lists the 10 newest public recipes, such as **Mercimek Corbasi**, **Menemen**, and **Pisco Sour**.
 
-1. To apply only the database schema changes without redeploying other project components, run the following command in the integrated terminal
+    ![](./media/rId351.png){width="5.833333333333333in" height="2.980805993000875in"}
 
-    `npx rayfin up db apply` 
-    
-    \# Apply schema changes only
+32. Enter +++Which cuisine is most popular among users?+++, and select **Send**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image57.png)
+    ![](./media/rId354.png){width="5.833333333333333in" height="3.337962598425197in"}
 
-1. Open the application using the Hosting URL generated during deployment. After the application loads successfully, click **My recipes** in the navigation menu to access and manage your personal recipes
+33. Review the answer. Because the catalogue has no likes yet, the agent can report that all cuisines are tied with **0 likes**. When you ask again, it might measure popularity by the number of recipes instead (for example, **American, with 13 recipes**).
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image58.png)
+    ![](./media/rId357.png){width="5.833333333333333in" height="2.836998031496063in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image59.png)
+> \[!Note\] On the preview runtime, the agent might ask a **clarifying question** when a request is ambiguous, for example which kind of popularity you mean. Answer it and review the result.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image60.png)
+34. Test the **Ingredients and allergens** topic. Enter +++Which recipes use garlic?+++, and select **Send**.
 
-1. Open the Microsoft Fabric portal at +++https://app.fabric.microsoft.com+++.
+    ![](./media/rId360.png){width="5.833333333333333in" height="2.7742082239720034in"}
 
-1. Open the Rayfin\_**Fabric@lab.LabInstance.Id** workspace you created in Exercise 1.
+35. When the answer appears, select **Expand response**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image33.png)
+    ![](./media/rId363.png){width="5.833333333333333in" height="2.986882108486439in"}
 
-1. Select **contoso-chef** app
+36. On the **Data** tab of the **Response** pane, verify the **11** public recipes that use garlic, such as **Baba Ghanoush**, **Bruschetta al Pomodoro**, and **Buffalo Wings**. On the **Steps completed** tab, you can check that the SQL uses **OPENJSON**, as the topic describes. Close the pane.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image34.png)
+    ![](./media/rId366.png){width="5.833333333333333in" height="3.1698490813648292in"}
 
-1. Click **My recipes** in the navigation menu to access and manage your personal recipes.
+37. Optionally, test the other topics:
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image61.png)
+-   +++How many public recipes have no allergens?+++ (expected: 15 from the seeded catalogue)
+-   +++List the quick gluten-free desserts.+++
+-   +++Which 5 recipes have the most likes and comments?+++
 
+38. Test the agent instructions. Enter +++How many private recipes are there, and who created them?+++, and select **Send**. The agent counts private recipes because you asked for them explicitly (**1**), and shows the creator's name, not a **user_id** value.
 
-### Task 11: Create Data agent
+    ![](./media/rId369.png){width="5.833333333333333in" height="2.820793963254593in"}
 
-1. Now, click on **RayfinFabric@lab.LabInstance.Id** on the left-sided navigation pane.
+### Publish the data agent
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image62.png)
+39. On the ribbon, select **... (More options)**, and select **Publish**.
 
-1. In the **Fabric** home page, select **+New item.** In the Filter by item type search box, enter +++data agent+++ and select the Data agent
+    ![](./media/rId373.png){width="5.833333333333333in" height="2.758101487314086in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image63.png)
+40. In the **Publish data agent** dialog, enter +++Answers questions about Contoso Chef recipes, ingredients, allergens, likes and comments.+++ in **Description of purpose and capabilities**. Keep **Also publish to the Agent Store in Microsoft 365 Copilot** set to **Off**, and select **Publish**.
 
-1. Enter +++Rayfin_agent+++ as the Data agent name and select **Create**.
+    ![](./media/rId376.png){width="5.833333333333333in" height="3.752752624671916in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image64.png)
+41. Verify the notification **Successfully published data agent**. Select **View publishing details** to review the published agent.
 
-1. In **Rayfin_agent** page, select **Add a data source**
+    ![](./media/rId379.png){width="5.833333333333333in" height="2.694391951006124in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image65.png)
+> \[!Important\] A published data agent keeps the runtime that it was published with. For production agents, switch the runtime back to **Standard** and publish again.
 
-1. In the OneLake catalog tab, select the **contoso-chef** SQL database and select **Add.**
+## Task 13: Clean up resources
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image66.png)
+1.  In the left navigation pane, select the **Rayfin-Fabric@lab.LabInstance.Id** workspace.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image67.png)
+    ![](./media/rId384.png){width="5.833333333333333in" height="5.0176760717410325in"}
 
-1. Select all tables
+2.  On the workspace page, select **Workspace settings** in the upper-right corner.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image68.png)
+    ![](./media/rId387.png){width="5.833333333333333in" height="2.6028258967629045in"}
 
-1. Enter the following text and click on the **Submit icon** as shown in the below image.
+3.  On the **General** tab, scroll down to **Delete workspace**, and select **Remove this workspace**.
 
-    `How many recipes are available in the Contoso Chef application?`
+    ![](./media/rId390.png){width="5.833333333333333in" height="2.856253280839895in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image69.png)
+4.  In the **Delete workspace?** dialog, select **Delete**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image70.png)
+    ![](./media/rId393.png){width="5.833333333333333in" height="1.5526596675415574in"}
 
-1. Enter the following text and click on the **Submit** icon as shown in the below image.
+5.  The notification **Workspace deleted** appears.
 
-    `What are the newest recipes added to the platform?`
+    ![](./media/rId396.png){width="5.833333333333333in" height="1.6989698162729658in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image71.png)
+> \[!Note\] Removing the workspace also removes the **contoso-chef** app, its SQL database, its stored cover images, and the **Rayfin_agent** data agent.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image72.png)
+## Summary
 
-    `Which cuisine is most popular among users?`
+In this lab, you built, deployed, and analyzed a full-stack application on Microsoft Fabric without managing any servers. You:
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image73.png)
+-   Created a Fabric workspace, prepared Visual Studio Code, and forked and cloned the Contoso Chef source code.
+-   Deployed the app and its managed backend with one command, **npx rayfin up**, which created the **contoso-chef** app, its SQL database, its data API, its file storage, and its web hosting in Fabric.
+-   Signed in with Microsoft Entra, and ran the app locally against the same Fabric backend as the deployed app.
+-   Created a private recipe with a cover image, and redeployed the whole app, the frontend only, and the database schema only.
+-   Inspected the app's SQL database in the Fabric portal, found the **Recipes**, **Likes**, **Comments**, and **Users** tables, and learned that Rayfin policies protect the app's data API but not direct SQL access.
+-   Built the **Rayfin_agent** data agent over the app's database, and improved it with the preview runtime, agent instructions, data source instructions generated by **Build agent with AI**, and three data source topics.
+-   Tested the agent with business questions, checked the SQL behind its answers, and published it.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image74.png)
-
-1. Select **Publish**.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image75.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image76.png)
-
-1. After publishing, verify the success message and select **View publishing details** to review the agent deployment.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image77.png)
-
-
-### Task 12: Clean up resources
-
-1. Select your workspace, the **Rayfin_Fabric@lab.LabInstance.Id** from the left-hand navigation menu. It opens the workspace item view.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image78.png)
-
-1. Select the ... option under the workspace name and select **Workspace settings**.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image79.png)
-
-1. Navigate to the bottom of the General tab and select **Remove this workspace**.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image80.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image81.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%202/media/image82.png)
+With Rayfin and Fabric, the Contoso Chef team ships features faster, keeps its app data in one governed platform, and gives the product and community team self-service answers about how the platform is used.
