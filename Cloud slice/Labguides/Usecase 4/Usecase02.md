@@ -1,1211 +1,832 @@
-# Usecase 4 - Build ZAVA Interior Designing App with intelligent insights using Fabric IQ,Data Agents, and Rayfin​
+## Lab 04: Create and customize a Fabric app with Power BI Desktop for Apps"
+
+
+*Land Caldova's hospital pharmacy data in OneLake, model it once in a Direct Lake semantic model, and turn it into a custom Fabric app by describing it in plain language.*
+
+| **Item**       | **Details**                                                                                                                           |
+|:---------------|:--------------------------------------------------------------------------------------------------------------------------------------|
+| Products       | Microsoft Fabric (lakehouse, OneLake, Direct Lake semantic model, Fabric Apps), Power BI Desktop, Power BI Desktop for Apps (preview) |
+| Level          | Intermediate                                                                                                                          |
+| Approach       | Fabric portal (lakehouse, web modeling) + Power BI Desktop + Power BI Desktop for Apps (chat, Edit mode, VS Code). No code to write.  |
+| What you build | **Caldova Pharmacy Pulse**, a hospital pharmacy performance app for Caldova's regional account managers, published as a Fabric app    |
 
 ## Scenario
 
-ZAVA Interiors is a growing interior design and home improvement company that wants to modernize how it manages customer projects, designer assignments, work orders, and collaboration across teams. The company plans to build an intelligent Interior Designing application using Microsoft Fabric, Rayfin, GitHub Copilot, and Fabric Intelligence capabilities.
+**Caldova Pharmaceuticals** manufactures biologics, vaccines, insulin pens, and oral medicines, and supplies **12 hospital pharmacies** in four European regions: North, Central, South, and East. Every Monday, Caldova's four **regional account managers** review the previous week. Which hospital pharmacies are behind their sales target? Which product categories cause the gap? Is the new partner pharmacy in Lisbon ramping up? Did the flu vaccination campaign land?
 
-As a Fabric Developer, you are tasked with rapidly building and deploying a full-stack business application using Rayfin's managed backend services. The application will enable interior designers and project managers to manage projects, collaborate through comments, analyze operational data, and leverage AI-powered insights using Fabric Data Agents and Fabric Intelligence.
+Today, they get a 9-page Power BI report built on a spreadsheet export. The managers want **one screen** that shows where to act, a **watch list** of the pharmacies that need a call, and a **site detail** view they can open in the meeting. The data team wants the opposite of another copy: the data stored **once in OneLake**, the definitions of *Total Sales*, *Sales Target*, and *Gross Margin* defined **once in a semantic model**, and every app and report reading from that model.
+
+You are a Power BI developer in Caldova's commercial finance team. You know the data, but you don't write web code. In this lab, you build the whole chain in Microsoft Fabric and finish with a custom **Fabric app** that you create by describing it in plain language.
+
+**Note:** The Caldova data in this lab is **synthetic** and for training only.
 
 ## Introduction
 
-Microsoft Fabric provides a unified platform for building intelligent business applications by combining data, AI, analytics, and application services. Rayfin further accelerates development by providing managed backend capabilities such as authentication, data APIs, storage, and deployment.
+**Power BI Desktop for Apps** (preview) is a separate application that you open from Power BI Desktop. It creates custom **Fabric apps** through conversation: you describe who the app is for and what they need, and an agent (powered by GitHub Copilot) generates the app. You preview and refine it locally, and then publish it to a Fabric workspace.
 
-In this lab, you will build the **ZAVA Interior Designing App**, provision a managed backend in Microsoft Fabric, deploy the application, extend it using GitHub Copilot, and create intelligent analytics experiences using Semantic Models and Fabric Data Agents. By integrating operational data with AI-powered querying, the application enables users to gain business insights through natural language interactions without writing SQL or complex analytics code
+Power BI Desktop for Apps doesn't create a new kind of app. It creates a **Fabric app** from the Fabric Apps (Rayfin) **data app template**, and connects it to a semantic model with a **semantic model connector**. It's the same app that you can build with the Rayfin CLI, without setting up the SDK and CLI developer workflow.
 
-### Objectives
+**How the lab connects to Microsoft Fabric**
 
-- Create and configure a Microsoft Fabric workspace.
-- Bootstrap a new application using the Rayfin application template.
-- Explore Rayfin architecture, configuration, and data models.
-- Provision and deploy a managed backend using Microsoft Fabric.
-- Run, test, and validate the application locally and in Fabric.
-- Use GitHub Copilot CLI to generate and implement new application features.
-- Extend the application with schema-backed entities and business functionality.
-- Seed application data for analytics and reporting scenarios.
-- Build a Semantic Model using data stored in Microsoft Fabric.
-- Configure and publish a Fabric Data Agent.
-- Use natural language queries to generate intelligent business insights.
-- Understand how Fabric Intelligence, Data Agents, and Rayfin work together to accelerate AI-powered application development
-- Navigate to the GitHub with this link +++https://github.com/+++ and click on **Sign up** to proceed further.
+![](./media/image1.png){width="5.833333333333333in" height="1.5297867454068241in"}
 
+Caldova Pharmacy Pulse architecture
 
-![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/imga1.png)
+| **Fabric item or tool**                               | **What it does**                                                                                     | **Ex.** |
+|:------------------------------------------------------|:-----------------------------------------------------------------------------------------------------|:--------|
+| Lakehouse **CaldovaPharmacyLH** in OneLake            | Stores the five Caldova tables once, as Delta tables                                                 | 2       |
+| Semantic model **CaldovaPharmacyPulse** (Direct Lake) | Reads the Delta tables in place, and holds the relationships and the 10 business measures            | 3       |
+| Web modeling in the Fabric portal                     | Edits the semantic model directly in the workspace: relationships, date table, measures, and formats | 3       |
+| Power BI Desktop for Apps                             | Connects to the semantic model with **Get data**, and generates and previews the app                 | 4, 5    |
+| Fabric app **Caldova Pharmacy Pulse**                 | The published app item in the same workspace, which queries the semantic model live                  | 6       |
+| Regional account managers                             | Open the app in Fabric with their own permissions                                                    | 6       |
 
-- Now, to create a new GitHub account, enter the **email**, **password** and a unique **username** and click on **Continue** button.
+**Two ways to build the same Fabric app**
 
+In Lab 4, you built a data app with the Rayfin CLI. In this lab, Power BI Desktop for Apps does the same work for you:
 
-![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/imga2.png)
+| **Task**                   | **Rayfin CLI (developer path)**                             | **Power BI Desktop for Apps (this lab)**    |
+|:---------------------------|:------------------------------------------------------------|:--------------------------------------------|
+| Create the project         | npm create \@microsoft/rayfin@latest -- --template dataapp  | Describe the app in chat                    |
+| Connect the semantic model | npx rayfin connector add --type fabric-semanticmodel        | **Get data**, and select the semantic model |
+| Build the user interface   | A coding agent (GitHub Copilot, Claude Code) edits the code | The built-in agent, and **Edit** mode       |
+| Run it locally             | npm run dev                                                 | The app pane (local preview)                |
+| Deploy to Fabric           | npx rayfin up                                               | **Publish**                                 |
+| Result                     | A **Fabric app** item in the workspace                      | The same **Fabric app** item                |
 
-- Start the **verification** **puzzle** by following the instruction on the screen. Click on **Submit.**
-- Enter the **verification code** you've received on your mail.
+## Objectives
 
+After completing this lab, you will be able to:
 
-![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/imga3.png)
+-   Load files into a Fabric lakehouse as Delta tables, and check them with the SQL analytics endpoint
+-   Create a Direct Lake semantic model and edit it in the Fabric portal: relationships, a date table, and measures
+-   Create a Fabric app from the semantic model by describing it in Power BI Desktop for Apps
+-   Customize the app in chat and in Edit mode, and explain how it connects to Fabric through the semantic model connector
+-   Run a security review of the generated app before you share it
+-   Publish the app to the Fabric workspace, update it, and explain which permissions users need on the app, the semantic model, and the lakehouse
 
-- Now, with your credentials sign-in to GitHub and click on **Sign in.**
+**What you will do**
 
+| **Exercise**                                      | **Outcome**                                                                                   |
+|:--------------------------------------------------|:----------------------------------------------------------------------------------------------|
+| 1\. Prepare the environment                       | Fabric workspace created, preview feature on, Power BI Desktop signed in                      |
+| 2\. Land the Caldova data in OneLake              | Lakehouse with five Delta tables, checked with T-SQL                                          |
+| 3\. Build the Direct Lake semantic model          | CaldovaPharmacyPulse model with relationships, a date table, and 10 formatted measures        |
+| 4\. Create the app with Power BI Desktop for Apps | First version of Caldova Pharmacy Pulse, with a site detail view and a watch list             |
+| 5\. Customize the app and look inside it          | Conditional colors and design changes, the Fabric connection explained, and a security review |
+| 6\. Validate, publish, and govern                 | Numbers checked, four stories found, the app published and updated, and access understood     |
+| 7\. Clean up                                      | Workspace and local project removed                                                           |
 
-![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/imga4.png)
+**Data model**
 
-- You have successfully created a new account on GitHub.
+| **Table** | **Rows** | **Key columns**                                                    |
+|:----------|:---------|:-------------------------------------------------------------------|
+| Sites     | 12       | SiteID, SiteName, City, Country, Region, SiteType, OpenDate        |
+| Products  | 36       | ProductID, ProductName, Category, UnitPrice, UnitCost              |
+| Calendar  | 182      | Date (1 June to 29 November 2026), YearMonth, WeekStart, MonthName |
+| Sales     | 53,498   | Date, SiteID, ProductID, Units, SalesAmount, CostAmount            |
+| Targets   | 2,092    | Date, SiteID, SalesTarget                                          |
 
+**Sales** and **Targets** are fact tables. Both relate to **Sites** (on SiteID) and **Calendar** (on Date). **Sales** also relates to **Products** (on ProductID). Products belong to six categories: Biologics, Vaccines, Insulin, Oral medicines, Anti-infectives, and Respiratory. Amounts are in euros (EUR).
 
-## Exercise 1: Set Up Your Environment
+**Prerequisites**
 
-### Task 1: Create a Fabric workspace
+This lab runs in a prepared lab environment. If you use your own environment, you need:
 
-In this task, you create a Fabric workspace. The workspace contains all the items needed for this lakehouse tutorial, which includes lakehouse, dataflows, Data Factory pipelines, the notebooks, Power BI datasets, and reports.
+-   Windows 11 and Power BI Desktop November 2026 or later
+-   A work account that can create items in a workspace on **Fabric capacity**
+-   A GitHub account with a **GitHub Copilot license**
+-   The Fabric tenant setting **Users can use Power BI Desktop for Apps** enabled for your account (it's on by default)
 
-1. Open your browser, navigate to the address bar, and type or paste the following URL: +++https://app.fabric.microsoft.com/+++ then press the **Enter** button and sign in with your credentials
+**Note:** Power BI Desktop for Apps is a preview feature. If a label differs slightly from this guide, follow what the application shows.
 
-    | Credential | Value |
-    |---|---|
-    | Username | +++@lab.CloudPortalCredential(User1).Username+++ |
-    | Password | +++@lab.CloudPortalCredential(User1).Password+++ |
+## Exercise 1: Prepare the environment
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image1.png)
+### Task 1: Check the lab files
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image2.png)
+1.  Sign in to the lab VM with the following credentials:
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image3.png)
+| **Username**              | **+++@lab.CloudPortalCredential(User1).Username+++**    |
+|:--------------------------|:--------------------------------------------------------|
+| **Password**              | **+++@lab.CloudPortalCredential(User1).Password+++**    |
+| **Temporary Access Pass** | **+++@lab.CloudPortalCredential(User1).AccessToken+++** |
 
-1. In the portal, switch to **Fabric** Mode before proceeding to create workspace.
+2.  Open File Explorer and go to **C:\\LabFiles\\Lab05**. Verify that it contains:
+    -   **Data**, with five Parquet files: **calendar.parquet**, **products.parquet**, **sales.parquet**, **sites.parquet**, and **targets.parquet**
+    -   **Reference-CSV** (the same data as CSV, for reference only)
+    -   **verify-queries.sql**, **measures.dax**, **app-prompts.txt**, and **expected-results.md**
+    -   An empty **Apps** folder for the app project
 
-    ![A screenshot of a computer AI-generated content may be incorrect.](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image4.png)
+### Task 2: Create a Fabric workspace
 
-1. In the Workspaces pane, click on **+New workspace** tile
+1.  Open Microsoft Edge, go to +++https://app.fabric.microsoft.com/+++, and sign in with your lab account.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image5.png)
+2.  Select **Workspaces** \> **+ New workspace**.
 
-1. In the **Create a workspace** pane that appears on the right side, enter the following details, and click on the **Apply** button.
+    ![](./media/image2.png){width="5.833333333333333in" height="3.8695680227471567in"}
 
-    | Setting | Value |
-    |---|---|
-    | Name | +++Fabric-Apps@lab.LabInstance.Id+++ |
-    | Advanced | Under **License mode**, select **Fabric** |
-    | Default storage format | **Small dataset storage format** |
+3.  Enter +++Caldova-PharmacyPulse-@lab.LabInstance.Id+++ as the **Name**, and expand **Advanced**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image6.png)
+    ![](./media/image3.png){width="4.215495406824147in" height="4.2293853893263345in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image7.png)
+4.  Under **License mode**, select **Fabric**, verify that a capacity is selected, and select **Apply**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image8.png)
+> ![](./media/image4.png){width="4.465508530183727in" height="3.9932622484689415in"}
 
-1. Once the workspace loads, copy the URL from the browser address bar. Remove anything after the workspace ID. The URL should look like https://app.fabric.microsoft.com/groups/*{workspace-id}*.
+    **Note:** Every Fabric item in this lab (the lakehouse, the semantic model, and the app) is created in this workspace. Fabric apps need a workspace on Fabric capacity.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image9.png)
+### Task 3: Turn on Power BI Desktop for Apps
 
+1.  Open **Power BI Desktop** from the Start menu. If a sign-in dialog appears, close it for now.
 
-### Task 2: Validate Required Software Setup
+    ![](./media/image5.png){width="5.833333333333333in" height="2.8680555555555554in"}
 
-1. In your Windows search box, type Visual Studio, then click on **Visual Studio Code**.
+2.  On the start page, select **Options and settings** \> **Options**.
 
-    ![A screenshot of a computer Description automatically > generated](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image10.png)
+    ![](./media/image6.png){width="5.115073272090989in" height="4.4959076990376206in"}
 
-1. Launch Visual Studio Code and sign in using the **Sign In** button located in the upper-right corner of the application window.
+3.  Under **GLOBAL**, select **Preview features**. Select the **Power BI Desktop for Apps** check box, and select **OK**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image11.png)
+    ![](./media/image7.png){width="5.833333333333333in" height="3.6059470691163606in"}
 
-1. Click on **Continue with GitHub**
+4.  If Power BI Desktop asks you to restart, close and reopen it.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image12.png)
+5.  At the top right, select **Sign in**.
 
-1. On the GitHub sign-in page, enter the provided username or email address and password, then click **Sign in** to authenticate and connect GitHub with Visual Studio Code.
+    ![](./media/image8.png){width="5.833333333333333in" height="2.214297900262467in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image13.png)
+6.  In the **Enter your email address** dialog, enter your lab username, +++@lab.CloudPortalCredential(User1).Username+++, and select **Continue**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image14.png)
+    ![](./media/image9.png){width="5.187766841644795in" height="2.9237609361329833in"}
 
-1. Click **Open** to open the selected repository and begin working in Visual Studio Code.
+7.  In the Microsoft sign-in window, check the username, and select **Next**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image15.png)
+    ![](./media/image10.png){width="5.194711286089239in" height="4.569679571303587in"}
 
-1. In Visual Studio Code, click the **More Actions (⋯)** menu, select **Terminal**, and then choose **New Terminal** to open a new integrated terminal window
+8.  Enter the Temporary Access Pass, +++@lab.CloudPortalCredential(User1).AccessToken+++, and select **Sign in**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image16.png)
+    ![](./media/image11.png){width="5.1322080052493435in" height="3.8751990376202974in"}
 
-1. In the terminal, navigate to the **Labfiles** directory
+9.  If you're asked **Sign in to all apps and websites on this device?**, select **Yes**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image17.png)
+    ![](./media/image12.png){width="5.833333333333333in" height="4.509970472440945in"}
 
-1. Run the following commands in your terminal and confirm each returns a version number:
+10. Verify that the **Home** ribbon now shows **New report app** in the **Power BI Desktop For Apps** group. Close Power BI Desktop.
 
-    - `node --version`
-    - `npm --version`
-    - `git --version`
-    - `copilot --version`
+    ![](./media/image13.png){width="6.828085083114611in" height="3.3897309711286088in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image18.png)
+## Exercise 2: Land the Caldova data in OneLake
 
+In this exercise, you create a lakehouse and load the five Caldova tables into OneLake as Delta tables. Everything you build later reads these tables in place.
 
-## Exercise 2: Bootstrap the App from a Template
+### Task 1: Create the lakehouse
 
-### Task 1: Clone the lab repository
+1.  In the Fabric portal, open the workspace **Caldova-PharmacyPulse-@lab.LabInstance.Id**.
 
-1. Open your browser, navigate to the address bar, type or paste the following URL: +++https://github.com/technofocus-pte/ship-ai-apps-fast-with-a-managed-backend-in-microsoft-fabric.git+++
+2.  Select **+ New item**, search for +++Lakehouse+++, and select **Lakehouse**.
 
-1. Click on **fork** to fork the repo. Give unique name to the repo and click on **Create repo** button.
+    ![](./media/image14.png){width="5.833333333333333in" height="1.7200853018372704in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image19.png)
+3.  Enter +++CaldovaPharmacyLH+++ as the **Name**. Leave the other options as they are, and select **Create**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image20.png)
+    ![](./media/image15.png){width="5.354442257217848in" height="2.8612576552930884in"}
 
-1. In your terminal, from your working folder (e.g. C:\Labfiles), clone the lab repository:
+4.  The lakehouse opens. In the **Explorer** pane, verify that it has two folders: **Tables** (Delta tables) and **Files** (any files).
 
-    `git clone https://github.com/<your repo name>/ship-ai-apps-fast-with-a-managed-backend-in-microsoft-fabric.git`
+    ![](./media/image16.png){width="6.397321741032371in" height="2.924291338582677in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image21.png)
+### Task 2: Upload the Parquet files
 
-1. Change the directory
+1.  In the **Explorer** pane, select the **...** (More options) next to **Files**, and select **Upload** \> **Upload files**.
 
-    `cd ship-ai-apps-fast-with-a-managed-backend-in-microsoft-fabric`
+    ![](./media/image17.png){width="5.833333333333333in" height="3.3099179790026247in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image22.png)
+2.  In the **Upload files** pane, select the folder icon.
 
+    ![](./media/image18.png){width="5.548896544181977in" height="2.1737226596675416in"}
 
-### Task 2: Bootstrap a new Rayfin project from the Field Services template
+3.  Go to **C:\\LabFiles\\Lab05\\Data**, select all five **.parquet** files, and select **Open**.
 
-1. Type (do not run yet) the following command, leaving *{workspace-uri}* in place for now. Adjust the --template path if your clone is elsewhere:
+    ![](./media/image19.png){width="5.833333333333333in" height="3.77172353455818in"}
 
-    `npm create -y @microsoft/rayfin@latest -- --project-name field-services-app --template "./template/field-services-app" --workspace-uri <workspace-uri>`
+4.  Select **Upload**. Wait until the five uploads show as complete, and close the pane.
 
-    > Example:
-    >
-    > npm create -y @microsoft/rayfin@latest -- --project-name field-services-app --template "./template/field-services-app" --workspace-uri https://app.fabric.microsoft.com/groups/dae5eeaf-f597-4686-b15d-6c82e4d99725
+    ![](./media/image20.png){width="5.833333333333333in" height="2.2471587926509184in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image23.png)
+    ![](./media/image21.png){width="4.340620078740158in" height="4.215610236220472in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image24.png)
+5.  Select **Files**. Verify that the five files are listed.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image25.png)
+    ![](./media/image22.png){width="5.833333333333333in" height="3.1366622922134733in"}
 
-1. Run the Rayfin version validation using below command,
+### Task 3: Load the files to Delta tables
 
-    `cd .\field-services-app`
+1.  In the **Files** list, select the **...** next to **sales.parquet**, and select **Load to tables** \> **New table**.
 
-    `npx rayfin --version`
+    ![](./media/image23.png){width="5.833333333333333in" height="3.0325853018372704in"}
 
-    `npm list @microsoft/rayfin-cli`
+2.  In the **Load file to new table** dialog, keep the table name **sales** and the schema **dbo**, and select **Load**.
 
-    `npm list @microsoft/rayfin-core`
+    ![](./media/image24.png){width="5.833333333333333in" height="2.7195024059492563in"}
 
-    `npm list @microsoft/rayfin-client`
+    ![](./media/image25.png){width="5.833333333333333in" height="2.494746281714786in"}
 
-1. Create a new **field-services-app** folder in your current directory and copy the template files into it
+3.  Repeat steps 1 and 2 for **sites.parquet**, **products.parquet**, **calendar.parquet**, and **targets.parquet**. Keep the default table names: **sites**, **products**, **calendar**, and **targets**.
 
-    - Wire the project to your Fabric workspace using the --workspace-uri you provided
-    - Run npm install in the new project folder (this can take a couple of minutes on first run)
+    ![](./media/image26.png){width="5.833333333333333in" height="3.0631222659667543in"}
 
+    ![](./media/image27.png){width="5.833333333333333in" height="2.6688003062117236in"}
 
-### Task 3: Explore the generated project and make your first commit
+4.  In the **Explorer** pane, select the **...** next to **Tables**, select **Refresh**, and expand **Tables** \> **dbo**. Verify that it lists the five tables.
 
-In this task, you will inspect the generated project, initialize a Git repository, and make your first commit. This is important for GitHub Copilot CLI in later exercises, as it will show you clean diffs and what it will be changing when you ask it to generate code.
+    ![](./media/image28.png){width="5.833333333333333in" height="3.1260673665791776in"}
 
-1. In the **Visual Studio Code** editor, click on **File**, then navigate and click on **Open Folder**.
+5.  Select the **sales** table, and verify that the preview shows the columns **Date**, **SiteID**, **ProductID**, **Units**, **SalesAmount**, and **CostAmount**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image26.png)
+    ![](./media/image29.png){width="5.833333333333333in" height="2.9715091863517062in"}
 
-1. Open the **field-services-app** folder in Visual Studio Code by running the following command in the terminal:
+    **Note:** Fabric only accepts lowercase names for new Delta tables. You keep these names in the semantic model: DAX isn't case-sensitive, so **Sales\[SalesAmount\]** and **sales\[SalesAmount\]** mean the same column. The Parquet files already carry the data types (date, whole number, decimal), so you don't need to change any column type.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image27.png)
+### Task 4: Check the data with the SQL analytics endpoint
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image28.png)
+1.  At the top right of the lakehouse, open the **Lakehouse** list and select **SQL analytics endpoint**.
 
-1. In Visual Studio Code, click the **More Actions (⋯)** menu, select **Terminal**, and then choose **New Terminal** to open a new integrated terminal window
+    ![](./media/image30.png){width="5.833333333333333in" height="2.047898075240595in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image29.png)
+2.  Select **New SQL query**.
 
-1. In the pop-up dialog in Visual Studio Code that appears asking if you trust the authors, select **Yes, I trust the authors**.
+    ![](./media/image31.png){width="5.833333333333333in" height="3.0755872703412073in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image30.png)
+3.  Open **C:\\LabFiles\\Lab05\\verify-queries.sql** in Notepad, copy all the text, paste it into the query editor, and select **Run**.
 
-1. In the Visual Studio Code Explorer, expand the **field-services-app** folder that was created by the bootstrap command.
+    ![](./media/image32.png){width="5.833333333333333in" height="2.849981408573928in"}
 
-    ![Visual Studio Code Explorer](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image31.png)
+    ![](./media/image33.png){width="5.833333333333333in" height="3.141648075240595in"}
 
-1. Review the project structure. It should look something like this:
+4.  Verify the results:
 
-    - **src/**: React + TypeScript frontend
-    - **rayfin/**: Rayfin backend configuration (*rayfin.yml*, data entities)
-    - **data/**: Seed data and **the original prompt + dataset used to generate this template** (worth a look if you're curious how it was built)
-    - **package.json**: Dependencies and scripts for the project, including **build** and **dev**.
+    -   Row counts: **calendar** 182, **products** 36, **sales** 53498, **sites** 12, **targets** 2092
+    -   Totals: **total_sales** 7184452.00, **total_cost** 4178197.46, **units** 163364, **sales_target** 7469160.09
 
+    ![](./media/image34.png){width="5.833333333333333in" height="3.074963910761155in"}
 
-1. In the Visual Studio Code terminal, run this command to initialize a new Git repository:
+**Note:** The SQL analytics endpoint reads the same Delta tables in OneLake. You didn't copy any data. Keep these totals: the semantic model and the app must show the same numbers.
 
-    `git init`
+## Exercise 3: Build the Direct Lake semantic model
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image32.png)
+In this exercise, you create the **CaldovaPharmacyPulse** semantic model on the lakehouse, and then edit it in the Fabric portal (web modeling) to add relationships, a date table, and the business measures. Every change is saved directly to the semantic model in your workspace.
 
-1. Next, add all the files to the staging area with this command:
+### Task 1: Create the semantic model from the lakehouse
 
-    `git add .`
+1.  Open the **SQL analytics endpoint** list at the top right, and select **Lakehouse** to go back to the lakehouse view.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image33.png)
+2.  On the **Home** ribbon, select **New semantic model**.
 
-    `git config --global user.email "your-email@example.com"`
+    ![](./media/image35.png){width="5.833333333333333in" height="3.5280446194225723in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image34.png)
+3.  In the **New semantic model** pane, enter +++**CaldovaPharmacyPulse**+++ as the **Direct Lake semantic model name**, and verify that the **Workspace** is **Caldova-PharmacyPulse-@lab.LabInstance.Id**.
 
-1. Finally, make your first commit with this command:
+4.  Select the **dbo** check box to select all five tables, and select **Confirm**.
 
-    `git commit -m "Initial commit - bootstrap from template"`
+    ![](./media/image36.png){width="4.194659886264217in" height="6.236431539807524in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image35.png)
+5.  The semantic model opens in web modeling in a new browser tab, in **Editing** mode, with the five tables in **Model view**. If nothing opens, allow pop-ups for the Fabric portal, open the workspace, select the **...** next to **CaldovaPharmacyPulse** (semantic model), and select **Open data model**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image36.png)
+    ![](./media/image37.png){width="5.833333333333333in" height="3.0924136045494315in"}
 
+    **Note:** This model uses **Direct Lake** storage mode. It reads the Delta tables directly from OneLake when a query needs them: there's no import, no scheduled refresh, and no second copy of the data.
 
-## Exercise 3: Explore the App Template
+    **Important:** Check that the button at the top right shows **Editing**. If it shows **Viewing**, select it and switch to **Editing**.
 
-In this exercise, you will quickly inspect the app you created in Exercise 2.
+### Task 2: Create the relationships
 
-You will look at:
-- the main project folders
-- the Rayfin configuration file
-- the Rayfin data model
-- the frontend files you may use later
+1.  On the **Home** ribbon, select **Manage relationships**.
 
+    ![](./media/image38.png){width="5.833333333333333in" height="2.8873753280839893in"}
 
->[!Tip] Skim the files. You do not need to understand every line yet.
+2.  In the **Manage relationships** pane, select **+ New relationship**.
 
-### Task 1: Explore the project structure
+    ![](./media/image39.png){width="5.1386942257217845in" height="3.9413123359580053in"}
 
-1. In Visual Studio Code, expand the **field-services-app** folder.
+3.  Create the first relationship:
 
-1. Notice these files and folders:
+    -   **From table**: select **sales**, and select the **SiteID** column.
+    -   **To table**: select **sites**, and select the **SiteID** column.
+    -   Verify that **Cardinality** is **Many to one (\*:1)** and **Cross-filter direction** is **Single**, and select **Save**.
 
-    | Folder / File | Why it matters |
-    |---|---|
-    | **rayfin/rayfin.yml** | Turns Rayfin managed services on or off. |
-    | **rayfin/data/** | Defines the backend data model. |
-    | **src/** | Contains the React + TypeScript frontend. |
-    | **src/services/** | Connects the frontend to Rayfin auth and data. |
-    | **src/pages/** | Contains the main app pages. |
-    | **src/components/ui/** | Contains reusable UI components. |
-    | **data/** | Contains the original app spec and seed dataset. |
-    | **package.json** | Lists scripts such as **dev**, **rayfin:dev**, **rayfin:db**, **dev:fabric**, **build**, and **test**. |
-    | **AGENTS.md** | Gives guidance for AI coding agents. |
+    ![](./media/image40.png){width="4.3651334208223975in" height="3.7151181102362205in"}
 
-1. We will review the Rayfin configuration and data model in more detail in the next tasks, review the rest of the files lightly for now.
+4.  The relationship appears in the list. Select **+ New relationship** again.
 
-1. Ignore the generated configuration files for now. You will come back to the important files later.
+    ![](./media/image41.png){width="5.032012248468941in" height="4.398709536307962in"}
 
+5.  Create the second relationship from **sales** \[**ProductID**\] to **products** \[**ProductID**\], **Many to one (\*:1)**, **Single**, and select **Save**.
 
-### Task 2: Explore the Rayfin YAML configuration
+    ![](./media/image42.png){width="4.999695975503062in" height="5.1018525809273845in"}
 
-The **rayfin/rayfin.yml** file tells Rayfin which services this app uses.
+6.  Select **+ New relationship**, and create the third relationship from **sales** \[**Date**\] to **calendar** \[**Date**\] in the same way.
 
-1. Open **rayfin/rayfin.yml**.
+    ![](./media/image43.png){width="5.833333333333333in" height="5.128472222222222in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image37.png)
+    ![](./media/image44.png){width="5.715571959755031in" height="5.923915135608049in"}
 
-1. Find the **services** section.
+7.  Create the last two relationships in the same way:
 
-1. Notice these services:
+| **From table (many)** | **To table (one)** |
+|:----------------------|:-------------------|
+| targets\[SiteID\]     | sites\[SiteID\]    |
+| targets\[Date\]       | calendar\[Date\]   |
 
-    | Service | What it does in this app |
-    |---|---|
-    | **auth** | Two providers are enabled: **password** (used for local development) and **fabric** (Microsoft Entra SSO, used when deployed to Microsoft Fabric). |
-    | **data** | Creates a managed SQL database for the app. |
-    | **storage** | Is turned off in this template, but can be enabled for blob storage. |
-    | **staticHosting** | Hosts the built frontend from *dist/* after deployment. |
+8.  Verify that the **Manage relationships** pane lists five active relationships, and select **Close**. Model view shows five relationship lines.
 
-1. Do not edit this file yet. For now, just learn where the settings live.
+    ![](./media/image45.png){width="5.833333333333333in" height="3.0182513123359582in"}
 
+### Task 3: Mark the calendar table as a date table
 
-### Task 3: Explore the Data Model
+1.  On the **calendar** table card, select the **...** (More options) in the header, and select **Mark as date table**.
 
-The **rayfin/data/** folder defines the database tables for this app.
+    ![](./media/image46.png){width="5.833333333333333in" height="3.5554658792650917in"}
 
-1. Open **rayfin/data/**.
+2.  In the **Mark as a date table** pane, set **Mark as a date table** to **On**, select **Date** in **Choose a date column**, wait for **Validated successfully**, and select **Save**.
 
-1. You should see these files:
+    ![](./media/image47.png){width="5.833333333333333in" height="4.738959973753281in"}
 
-    - **schema.ts**
-    - **ServicePro.ts**
-    - **WorkOrder.ts**
+### Task 4: Add the measures with DAX query view
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image38.png)
+1.  At the bottom of web modeling, select **DAX query view**.
 
+    ![](./media/image48.png){width="6.5in" height="4.024305555555555in"}
 
-1. Open **schema.ts** and review the imports and the **schema** array. Remember this rule: every entity must be imported and added to the **schema** array.
+2.  In File Explorer, open **C:\\LabFiles\\Lab05\\measures.dax** in Notepad. Press **Ctrl + A** and **Ctrl + C**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image39.png)
+    ![](./media/image49.png){width="5.833333333333333in" height="3.454504593175853in"}
 
-1. Open **ServicePro.ts** and review the **ServicePro** class and notice these decorators:
+3.  Select inside the DAX query editor, press **Ctrl + A**, and press **Ctrl + V** to paste the script.
 
-    - **@entity()** creates a database table.
-    - **@role('authenticated', '\*')** allows signed-in users to create, read, update, and delete rows.
-    - **@uuid()**, **@text(...)**, and **@date()** define columns.
-    - **user_id** stores the signed-in user's identity from auth.
+4.  On the command bar, select **Run**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image40.png)
+    ![](./media/image50.png){width="6.5in" height="4.113888888888889in"}
 
-    >[!Note] **user_id** is **@text()** because auth provider user IDs are strings. It is not a relationship to another Rayfin entity.
+5.  In the **Results** grid, verify the values (not yet formatted): **Total Sales** 7184452, **Sales Target** 7469160.09, **Target Attainment %** 0.96, **Gross Margin %** 0.42, **Units Supplied** 163364, and **Active Sites** 12. These are the same totals that the SQL analytics endpoint showed.
 
+    ![](./media/image51.png){width="6.5in" height="4.138194444444444in"}
 
-1. Open **WorkOrder.ts** and review the **WorkOrder** class and notice that it has similar decorators to **ServicePro**, but also has some new ones:
+6.  The 10 measures exist only in the query so far. Save them to the semantic model: on the command bar, select **Update model with changes (10)**. If a confirmation appears, confirm it.
 
-    - **@set(...)** limits *status* to known values, such as **pending** and **completed**.
-    - **@one(() =\> ServicePro, { optional: true })** links a work order to a service pro.
-    - **servicePro_id** stores the selected service pro ID for the app to read and write.
+> ![](./media/image52.png){width="6.5in" height="3.8958333333333335in"}
+>
+> ![](./media/image53.png){width="3.2084984689413822in" height="1.8334273840769904in"}
+>
+> ![](./media/image54.png){width="6.5in" height="3.777083333333333in"}
+>
+> ![](./media/image55.png){width="3.1459951881014874in" height="1.666751968503937in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image41.png)
+    **Tip:** You can also save one measure at a time: select the small grey link **Update model: Add new measure** that appears just above each **MEASURE** line.
 
+    ![](./media/image56.png){width="6.5in" height="3.097916666666667in"}
 
-1. Remember this rule: these TypeScript entity classes are the source of truth for the database schema.
+7.  In the **Data** pane, expand **sales**. Verify that it lists 10 measures with a calculator icon: **Active Sites**, **Average Price per Unit**, **Gross Margin**, **Gross Margin %**, **Sales Target**, **Target Attainment %**, **Target Gap**, **Total Cost**, **Total Sales**, and **Units Supplied**.
 
+> ![](./media/image57.png){width="6.5in" height="2.9590277777777776in"}
 
-### Task 4 (Optional): Explore the Frontend Code
+    **Note:** The `///` lines in the script become the measure **descriptions**. The agent in Power BI Desktop for Apps reads these descriptions to understand what each measure means.
 
-You do not need to understand the full frontend in this exercise.
+    **Important:** Use DAX query view in **web modeling** (or in Power BI Desktop in **live edit** mode). If you open the model in Power BI Desktop with **Connect** (a **live connection**, shown as *Connected live to the Power BI semantic model* in the status bar), DAX queries run but **Update model with changes** stays at **(0)** and the measures aren\'t saved.
 
-1. Open **src/**.
+### Task 5: Format the measures
 
-1. If you have time, look at these files:
+1.  Select **Model view** at the bottom. In the **Data** pane, expand **sales**, and select the name **Total Sales** (select the name, not a check box).
 
-    - **services/ServiceContainer.ts**: singleton that bootstraps the Rayfin client and auto-selects the right auth provider (password locally, Fabric Entra in production).
-    - **services/rayfin/RayfinFieldService.ts**: CRUD operations for *ServicePro* and *WorkOrder* using the typed Rayfin data API.
+    ![](./media/image58.png){width="6.5in" height="3.1256944444444446in"}
 
+2.  In the **Properties** pane, expand **Formatting**. In **Format**, select **Currency**. Keep **Thousands separator** on **Yes**, set **Decimal places** to **0**, and in **Currency format**, select **€ Euro (€ 123)**.
 
-1. Keep these ideas in mind:
+    ![](./media/image59.png){width="5.111373578302712in" height="4.798858267716535in"}
 
-    - The frontend uses types generated from the Rayfin schema.
-    - If you change a field in **rayfin/data/**, TypeScript can help find frontend code that needs updating.
-    - The app does not use a hand-written REST client.
+3.  Format the other measures in the same way:
 
+| **Measure**                                        | **Format**                                 |
+|:---------------------------------------------------|:-------------------------------------------|
+| Total Cost, Gross Margin, Sales Target, Target Gap | Currency, € Euro, 0 decimal places         |
+| Average Price per Unit                             | Currency, € Euro, 2 decimal places         |
+| Gross Margin %, Target Attainment %                | Percentage, 1 decimal place                |
+| Units Supplied                                     | Whole number, with the thousands separator |
+| Active Sites                                       | Whole number                               |
 
-## Exercise 4: Run the App Locally
+![](./media/image60.png){width="5.1322080052493435in" height="5.903080708661418in"}
 
-In this exercise, you will run the Field Services app locally.
+![](./media/image61.png){width="4.098694225721784in" height="3.969910323709536in"}
 
-You will:
-- **Provision a Fabric backend** for the app with one command
-- Start the **frontend dev server** locally Then you will sign in, create a Service Pro profile, complete a work order, and test the manager view.
+![](./media/image62.png){width="5.083594706911636in" height="4.875250437445319in"}
 
+![](./media/image63.png){width="5.09053915135608in" height="4.916919291338583in"}
 
-### Task 1: Provision the Fabric backend
+![](./media/image64.png){width="5.111373578302712in" height="4.944698162729659in"}
 
-The **rayfin up** command provisions a managed backend (database, auth, data API) in your Fabric workspace and wires your local frontend to talk to it.
+![](./media/image65.png){width="5.111373578302712in" height="5.166932414698163in"}
 
-1. Use the Visual Studio Code terminal from the previous exercise. It should already be in the **field-services-app** folder.
+![](./media/image66.png){width="5.1252635608049in" height="4.944698162729659in"}
 
-1. Run the TypeScript validation gate first, if it succeeds, provision the Fabric backend:
+![](./media/image67.png){width="5.083594706911636in" height="5.041925853018372in"}
 
-    `npx tsc -b`
+![](./media/image68.png){width="5.069704724409449in" height="4.903029308836396in"}
 
-    `npx tsc --noEmit`
+    **Note:** The app uses these format strings. Without them, amounts show as 7184452 instead of €7,184,452.
 
-    `npx rayfin up --encryption-fallback-enabled`
+### Task 6: Check the model
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image42.png)
+1.  Select **DAX query view**, and select **+** to open a new query tab.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image43.png)
+    ![](./media/image69.png){width="6.5in" height="4.539583333333334in"}
 
-    >[!Note] If deployment fails with error **Static hosting requires Rayfin CLI version '1.35.0-alpha.1413' or later**, run `npm install -D @microsoft/rayfin-cli@1.35.1` and then run the **npx rayfin up --encryption-fallback-enabled** command.
+2.  Paste the following query, and select **Run**:
 
-1. Watch the terminal for progress on each step. The first run takes a couple of minutes.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image44.png)
-
-1. Copy the application URL and keep it available for use in the next tasks.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image45.png)
-
-    >[!Tip] The CLI saves the deployment details to **rayfin/.deployments.json** so subsequent **rayfin up** runs update the same deployment instead of creating a new one.
-
-
-### Task 2: Start the frontend
-
-The frontend is the React app that users interact with.
-
-1. In the same terminal, start the Vite dev server:
-
-    `npm run dev`
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image46.png)
-
-    Because **rayfin up** already wrote the backend URL and publishable key into **.env.local**, Vite picks them up automatically. Your locally-served frontend talks to the freshly provisioned Fabric backend with no extra configuration.
-
-1. Copy the local frontend URL shown in the terminal, which should be similar to http://localhost:5173, and open it in a new browser tab.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image47.png)
-
-1. Confirm that the app sign-in page opens.
-
-1. Confirm that the app sign-in page opens.
-
-
-### Task 3: Sign up as a Service Pro
-
-The authentication page includes a **"Sign in with Microsoft"** button, and the backend uses Microsoft Entra (Fabric SSO) for sign-in.
-
-1. Select the **Sign in with Microsoft** button. Since you already have an active SSO session from Exercise 1, you should be signed in automatically without needing to enter credentials again. Otherwise, sign in with the same Microsoft account you used for Fabric:
-
-    - **Username**: +++@lab.CloudPortalCredential(User1).Username+++
-    - **TAP**: +++@lab.CloudPortalCredential(User1).AccessToken+++
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image48.png)
-
-
-1. After successful sign-in, a Microsoft Fabric dialog will pop up asking you to allow the app to use your Microsoft Fabric credentials. Select **Accept** to continue.
-
-1. After successful authentication, you should land in the Service Pro First Access view where you can create your profile.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image49.png)
-
-1. Create your Service Pro profile by entering your name and relevant skills.
-
-1. For the skills, enter a few relevant skills such as:
-
-    `painting, hanging, drilling`
-
-1. Complete the profile creation by selecting **Create Profile**.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image50.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image51.png)
-
-1. After your profile is created, you should see the **Jobs** view with the seeded work order for you to test with.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image52.png)
-
-1. Accept the work order by selecting the **Accept job** button on the work order card.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image53.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image54.png)
-
-1. Mark the work order complete by selecting the **Mark done** button on the work order card.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image55.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image56.png)
-
-
-### Task 4: Explore the manager view
-
-The same app also includes a manager view.
-
-1. Open a new browser tab and navigate to the manager URL:
-
-    +++http://localhost:5173/manager/+++
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image57.png)
-
-1. Review the manager view and create a new work order by completing the form and selecting **Create order**.
-
-    Name: `Adam`
-
-    Address: `1234 Example Street 3 Suite 100 Springfield,IL 627045 United States`
-
-    Task: `Hang large painting in living room`
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image58.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image59.png)
-
-1. Assign the work order to your Service Pro profile.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image60.png)
-
-1. Select **Jobs** in the top navigation bar.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image61.png)
-
-1. Confirm that the assigned work order appears for the Service Pro.
-
-1. Back in the Visual Studio Code terminal, stop the Vite dev server by pressing **Ctrl+C**.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image62.png)
-
-
-## Exercise 5: Verify the Production Deployment on Microsoft Fabric
-
-In Exercise 4, you ran **npx rayfin up** to provision the Rayfin backend in Microsoft Fabric. That command also built the frontend by running **npm run build:fabric**, uploaded the compiled app to Microsoft Fabric's managed static hosting, and deployed the schema.
-
-In this exercise, you will verify the live deployment created by **rayfin up**. There is no separate production publishing step for this lab: each **rayfin up** updates the deployment associated with your selected Microsoft Fabric workspace.
-
-You will:
-- Open the hosted app URL generated by **rayfin up**
-- Sign in with Microsoft Fabric
-- Confirm that the hosted app uses the same backend, database, and schema as the app you tested locally
-- Optionally inspect the deployed app and SQL Database items in the Microsoft Fabric portal
-
-
-### Task 1: Open the live app
-
-1. In the terminal output from the **npx rayfin up** command you ran in Exercise 4\>Task 4, find the **static hosting URL** printed by the CLI. The URL should look similar to https://*{random-prefix}*.webapp.rayfin….com.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image63.png)
-
-    ![Rayfin up command output](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image64.png)
-
-    >[!Tip] If you missed the hosting URL, run **npx rayfin up** status from the **field-services-app** folder to print the current deployment details.
-
-1. Open the hosting URL in a new browser tab. The app displays the same auth page as your local frontend, including the **Sign in with Microsoft** button, because both use the same Fabric backend.
-
-1. Select **Sign in with Microsoft** just like you did in Exercise 4.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image65.png)
-
-1. After authentication completes, confirm that you land in the Service Pro view.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image66.png)
-
-1. Confirm that you can see the same profile and work orders you created in the previous exercise. This verifies that the hosted app is using the same database as the app you tested locally.
-
-1. Navigate to /manager/ and create a couple of new work orders.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image67.png)
-
-    At this point, you have verified that the app is live. Any user with access to your Microsoft Fabric workspace can open the hosted app and use the deployed backend.
-
-    >[!Tip] **Need separate dev and production environments?** Run npx rayfin up against a second Microsoft Fabric workspace to create a separate deployment with its own backend, database, and frontend. Then switch between deployments anytime with npx rayfin up switch. Each deployment is tracked independently in **rayfin/.deployments.json**.
-
-
-### Task 2: Inspect the deployment in Fabric
-
-Let's take a look at the deployed app and database in the Microsoft Fabric portal.
-
-1. Open the Microsoft Fabric portal at +++https://app.fabric.microsoft.com+++.
-
-1. Open the **Fabric-Apps-@lab.LabInstance.Id** workspace you created in Exercise 1.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image68.png)
-
-1. Confirm that the workspace contains a **Fabric data app** item and a **SQL Database** item. The **ServicePro** and **WorkOrder** tables are stored in the SQL Database item.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image69.png)
-
-1. Select the Fabric SQL Database item to open it, and in the left explorer, expand the **field-services-app** database and then expand **dbo \> Tables** to see the **ServicePro** and **WorkOrder** tables.
-
-1. Select each table to see the data contained within it.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image70.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image71.png)
-
-    ![Fabric SQL Database tables](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image72.png)
-
-
-## Exercise 6: Add a Feature with Copilot CLI
-
-In the previous exercises, you deployed the Field Services app to Microsoft Fabric and confirmed that the hosted app uses the same Rayfin backend as your local development experience. In this exercise, you will use GitHub Copilot CLI to implement a schema-backed comments feature for work orders.
-
-The comments feature gives each work order a conversation thread where service pros and managers can discuss job details over time. Implementing this feature requires changes across the Rayfin data model, permissions, typed data access, and React user interface.
-
-By completing this exercise, you will:
-- Review the project-specific agent instructions that guide GitHub Copilot CLI.
-- Launch GitHub Copilot CLI from the Field Services app project.
-- Generate a Rayfin-backed **Comment** entity and comments user interface.
-- Review the generated schema, permission, data access, and frontend changes.
-- Apply the schema update to the Microsoft Fabric backend.
-- Redeploy the app and validate the comments workflow locally and in the hosted app.
-
-
-### Task 1: Review the project agent instructions
-
-The app template includes agent instructions that help GitHub Copilot CLI generate Rayfin code that follows the project's conventions.
-
-The Rayfin agent skill provides domain guidance for entities, decorators, permissions, schema updates, and typed client usage. The project-level **AGENTS.md** file adds repository-specific context, including architecture notes, important files, and implementation conventions.
-
-1. In Visual Studio Code, Open **AGENTS.md** at the project root.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image73.png)
-
-1. Review the guidance so you understand the context GitHub Copilot CLI will use while editing this project.
-
-1. Open **package.json** and confirm that **@microsoft/rayfin-mcp** is listed in the development dependencies.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image74.png)
-
-    >[!Tip] The template installs the Rayfin agent skill automatically. If you start from a blank project in the future, install the agent files by running npx rayfin init ai-files install from the project folder.
-
-
-### Task 2: Launch GitHub Copilot CLI
-
-Start GitHub Copilot CLI from the app project folder so it can read the project files, agent instructions, and Rayfin configuration.
-
-1. Open a terminal in Visual Studio Code.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image75.png)
-
-1. Launch GitHub Copilot CLI:
-
-    `copilot --yolo`
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image76.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image77.png)
-
-    >[!Tip] The --yolo option automatically approves tool calls such as file edits and terminal commands. Use it only in a controlled lab workspace that does not contain secrets, production data, or changes you cannot easily revert.
-
-1. In the GitHub Copilot CLI prompt, type the following command and press Enter to sign in:
-
-    `/login`
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image78.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image79.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image80.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image81.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image82.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image83.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image84.png)
-
-1. In the GitHub Copilot CLI prompt, open the model picker by typing the following command and enter:
-
-    `/model`
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image85.png)
-
-1. Select **GPT-5.4** by using the arrow keys and enter, and choose **low** reasoning effort.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image86.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image87.png)
-
-    >[!Tip] The model selection applies to the current GitHub Copilot CLI session. If you exit and start GitHub Copilot CLI again, repeat this step.
-
-
-### Task 3: Generate the comments feature
-
-Use GitHub Copilot CLI to generate the comments feature without applying the backend schema change yet.
-
-1. In the GitHub Copilot CLI prompt, paste the following implementation request:
-
-    ```
-    Create a Comment entity for the comments feature. The entity should:
-    1. Be located at rayfin/data/workOrderComment.ts
-    2. Have these fields: id (uuid), content (text, min:1 max:1000), userId (text), createdAt (date), workOrderId (uuid)
-    3. Include a one-to-one relationship to WorkOrder via the workOrderId field
-    4. Use @entity() and @role('authenticated', ['read', 'create']) decorators
-    5. Register the Comment entity in rayfin/data/schema.ts (import it, add to FieldServiceSchema type, add to schema array)
-    6. Ensure all other code that uses client.data.Comment has the correct imports
-
-    Generate the code only; do not apply the backend schema change.
+    ```dax
+    EVALUATE
+    SUMMARIZECOLUMNS (
+        sites[Region],
+        "Total Sales", [Total Sales],
+        "Sales Target", [Sales Target],
+        "Target Attainment %", [Target Attainment %]
+    )
+    ORDER BY sites[Region]
     ```
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image88.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image89.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image90.png)
-  
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image91.png)
-
-1. If you face any issue where Copilot only shows the code instead of creating the files, create the files manually
-
-1. Skip this step if you already have a 'WorkOrderComment.ts' file present under **rayfin/data/**. In the Explorer, right-click rayfin/data/ and select **New File**.
+3.  Verify the results: **Central** 92.2%, **East** 95.8%, **North** 98.2%, and **South** 99.4%. If the values are blank or the same for every region, a relationship is missing: check Task 2.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image92.png)
+> ![](./media/image70.png){width="6.5in" height="5.0368055555555555in"}
 
-1. Name it +++WorkOrderComment.ts+++
+4.  Close the web modeling tab. Changes are saved automatically to the **CaldovaPharmacyPulse** semantic model in your workspace.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image93.png)
+    **Note:** This is the model that Power BI Desktop for Apps connects to in the next exercise.
 
-1. Copy this into it:
+## Exercise 4: Create the app with Power BI Desktop for Apps
 
-    ```
-    import {
-      date,
-      entity,
-      one,
-      role,
-      text,
-      uuid,
-    } from '@microsoft/rayfin-core';
-    
-    import { WorkOrder } from './WorkOrder.js';
-    
-    @entity()
-    @role('authenticated', ['read', 'create'])
-    export class Comment {
-      @uuid() id!: string;
-    
-      @text({ min: 1, max: 1000 })
-      content!: string;
-    
-      @text()
-      userId!: string;
-    
-      @date()
-      createdAt!: Date;
-    
-      @uuid()
-      workOrderId!: string;
-    
-      @one(() => WorkOrder)
-      workOrder!: WorkOrder;
-    }
-    ```
+In this exercise, you open Power BI Desktop for Apps, connect it to the semantic model in your workspace, and describe the app in plain language.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image94.png)
-  
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image95.png)
+### Task 1: Open Power BI Desktop for Apps and sign in
 
-1. Make sure schema.ts has:
+1.  Open **Power BI Desktop**. On the start page, in the **New** section, select **Report app**.
 
-    ```
-    import { ServicePro } from './ServicePro.js';
-    import { WorkOrder } from './WorkOrder.js';
-    import { Comment } from './WorkOrderComment.js';
-    
-    export type FieldServiceSchema = {
-      ServicePro: ServicePro;
-      WorkOrder: WorkOrder;
-      Comment: Comment;
-    };
-    
-    export const schema = [
-      ServicePro,
-      WorkOrder,
-      Comment,
-    ];
-    ```
+    ![](./media/image71.png){width="6.5in" height="4.472222222222222in"}
 
+2.  If you're asked to install Power BI Desktop for Apps, confirm the installation, wait until it finishes, and accept the prompt to open it.
 
-### Task 4: Review the generated implementation
+3.  Power BI Desktop for Apps opens on the **Sign in to get started** page. Verify that the first card shows your **lab account** (Power BI). If it doesn't, select it and sign in.
 
-Before applying backend changes, review the files generated by GitHub Copilot CLI.
+4.  On the **GitHub** card, select **Sign in**. A browser page opens. Sign in with the GitHub account that has a **GitHub Copilot license**, select **Authorize** (or **Continue**), and return to Power BI Desktop for Apps when the page says that you can close it.
 
-1. Open the Visual Studio Code Source Control view.
+    ![](./media/image72.png){width="6.5in" height="4.127083333333333in"}
 
-    ![Visual Studio Code Source Control](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image96.png)
+    ![](./media/image73.png){width="5.09053915135608in" height="5.257214566929134in"}
 
-1. Review each changed file.
+    ![](./media/image74.png){width="4.882194881889764in" height="3.8126957567804025in"}
 
-1. Confirm that the implementation includes a comment entity, schema registration, permission logic, data access updates, and user interface updates.
+    ![](./media/image75.png){width="6.5in" height="5.104166666666667in"}
 
-1. If you prefer the terminal, run **git status** or **git diff** from the **field-services-app** folder to inspect the same changes.
+5.  The start page opens with the question **What kind of app do you want to create?** and a chat box.
 
-    Expected changes include:
-    - A new file under `rayfin/data/`, such as `WorkOrderComment.ts`
-    - An update to `rayfin/data/schema.ts`
-    - New or updated files under `src/components/`, `src/pages/`, `src/hooks/`, or `src/services/`
-    - A comments user interface that is collapsed by default
+    ![](./media/image76.png){width="6.5in" height="3.063888888888889in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image97.png)
+    **Note:** Your Power BI account gives the app access to Fabric and to the semantic model. Your GitHub account authorizes the agent that builds the app.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image98.png)
+### Task 2: Set the project location and connect the semantic model
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image99.png)
+1.  At the top right, select **Settings** (gear icon) \> **General**. Under **Default folder location**, select **Change**, choose **C:\\LabFiles\\Lab05\\Apps**, and close **Settings**.
 
-    The implementation should rely on Rayfin decorators, schema generation, permission policies, and the typed client. You should not need to create a hand-written REST endpoint, migration script, or authorization middleware for this feature.
+    ![](./media/image77.png){width="6.5in" height="2.74375in"}
 
+    ![](./media/image78.png){width="6.5in" height="5.0875in"}
 
-### Task 5: Apply the schema update and redeploy
+    ![](./media/image79.png){width="6.5in" height="4.9527777777777775in"}
 
-The implementation request asked GitHub Copilot CLI to generate code without applying backend changes. To test the feature, apply the new schema to the Microsoft Fabric backend and redeploy the app.
+    **Important:** OneDrive locations aren't supported for app projects. Keep the project on the local disk.
 
-1. Exit GitHub Copilot CLI by typing +++/exit+++ in the prompt.
+2.  In the chat box, select the folder list on the right (it shows **Fabric App 1**). Change **App name** to +++**CaldovaPharmacyPulse**+++, and verify that **Location** is **C:\\LabFiles\\Lab05\\Apps**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image100.png)
+> ![](./media/image80.png){width="6.5in" height="2.9409722222222223in"}
 
-1. In a terminal in the **field-services-app** folder, run the TypeScript validation before db apply. After the schema apply succeeds, redeploy.
+3.  In the chat box, select the **Get data** icon (the database icon at the bottom left).
 
-    `npx tsc -b`
-  
-    `npx tsc --noEmit`
+> ![](./media/image81.png){width="6.5in" height="3.308333333333333in"}
 
-    `npx rayfin up db apply`
+4.  In the list of semantic models, select **CaldovaPharmacyPulse** in the workspace **Caldova-PharmacyPulse-@lab.LabInstance.Id**, and select **Connect**.
 
-    `npx rayfin up --encryption-fallback-enabled`
+    ![](./media/image82.png){width="6.5in" height="2.3895833333333334in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image101.png)
+5.  Verify that **CaldovaPharmacyPulse** now appears as attached in the chat box.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image102.png)
+> ![](./media/image83.png){width="6.5in" height="4.5569444444444445in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image103.png)
+    **Note:** **Get data** lists the semantic models in Fabric that you have **Build** permission on. Local models aren\'t supported: the app always works with a semantic model in a Fabric workspace.
 
-1. Confirm that the command completes successfully and creates the new **WorkOrderComments** table.
+### Task 3: Create the first version of the app
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image104.png)
+1.  Leave the tool permissions list on **Interactive** and the AI model on **Auto**.
 
-    >[!Note] If the command warns about destructive changes, stop and review the listed operations before continuing. Adding a new entity should not require dropping or renaming existing columns.
+2.  Open **C:\\LabFiles\\Lab05\\app-prompts.txt** in Notepad. Copy **PROMPT 1**, paste it into the chat box, and select the **Send** arrow.
 
-1. In the Explorer pane, navigate to ***src* \> *services* \> *rayfin* and open the *RayfinFieldService.ts*** file. Review or update the highlighted workOrder line – 421. Update the statement as required for the lab exercise.
+    ![](./media/image84.png){width="6.5in" height="3.1416666666666666in"}
 
-    ```
-    async updateWorkOrderNote(
-      workOrderId: string,
-      nextNote: string
-    ): Promise<WorkOrder> {
-      const client = getRayfinClient();
-    
-      return client.data.WorkOrder.update(
-        { id: workOrderId },
-        {
-          note: nextNote,
-          updatedAt: new Date(),
-        }
-      );
-    }
-    ```
+    ![](./media/image85.png){width="6.5in" height="3.7465277777777777in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image105.png)
+3.  Watch the agent plan and build the app. This can take a few minutes. If it asks for permission to run a tool or make a change, read the request and select **Allow**.
 
-1. Deploy the updated backend API metadata and frontend:
+4.  When the agent finishes, the app opens in the app pane in **View** mode. Review the **Overview** page: five KPI cards, the weekly line chart, the category bar chart, and the **Region** and **Month** filters.
 
-    `npx rayfin up --encryption-fallback-enabled`
+    ![](./media/image86.png){width="6.5in" height="3.175in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image106.png)
+5.  Verify that **Total Sales** shows **€7,184,452** and **Target Attainment %** shows **96.2%**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image107.png)
+6.  Select the **Sites** page. Verify that the table lists 12 hospital pharmacies, sorted from the lowest to the highest Target Attainment %, with values below 95% in red.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image108.png)
+    ![](./media/image87.png){width="6.5in" height="3.175in"}
 
-    >[!Note] The full rayfin up flow can also apply pending database migrations. In this lab, you applied the database change first so the schema update is visible as a separate step.
+    ![](./media/image88.png){width="6.5in" height="3.222916666666667in"}
 
+    **Note:** The agent creates a different layout for every learner. If something you asked for is missing, describe the gap in chat, for example +++The Sites page is missing the Gross Margin % column. Add it.+++
 
-### Task 6: Validate the comments workflow
+    **Note:** The app runs locally on your VM, but its data doesn't. Every number in the app pane comes from a DAX query that runs against the **CaldovaPharmacyPulse** semantic model in Fabric, which reads the Delta tables in the **CaldovaPharmacyLH** lakehouse.
 
-Test the comments feature from both the local development app and the hosted app.
+### Task 4: Add a site detail view and a watch list
 
-1. Start the local Vite dev server if it's not already running:
+1.  Send **PROMPT 2** from app-prompts.txt (the site detail view). Wait until the agent finishes.
 
-    `npm run dev`
+    ![](./media/image89.png){width="6.5in" height="2.9930555555555554in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image109.png)
+2.  On the **Sites** page, select **Amstel Medical Centre Pharmacy**. Verify that the site detail panel shows its weekly sales and target, and its sales by category by month.
 
-1. Open the local app at the Vite dev server URL, such as <http://localhost:5173>.
+    ![](./media/image90.png){width="6.5in" height="3.152083333333333in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image110.png)
+3.  Send **PROMPT 3** (the watch list). Wait until the agent finishes.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image111.png)
+    ![](./media/image91.png){width="6.5in" height="3.036111111111111in"}
 
-1. Open a work order assigned to your Service Pro profile.
+4.  On the **Overview** page, verify that the **Watch list** shows three hospital pharmacies. With no filters, they are **Amstel Medical Centre Pharmacy**, **Santa Luzia University Hospital Pharmacy**, and **Vistula Medical University Pharmacy**.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image112.png)
+    ![](./media/image92.png){width="6.5in" height="3.1972222222222224in"}
 
-1. Expand the new **Comments** section.
+    **Tip:** Make one change per prompt, and check the result before you send the next one.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image113.png)
+## Exercise 5: Customize the app and look inside it
 
-1. Add a comment to the work order.
+### Task 1: Pin an element as chat context
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image114.png)
+1.  At the top of the app pane, select **Edit**. The **Design** pane opens on the right.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image115.png)
+    ![](./media/image93.png){width="6.5in" height="2.91875in"}
 
-1. Navigate to the manager view at **/manager/.**
+    ![](./media/image94.png){width="6.5in" height="3.972916666666667in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image116.png)
+2.  Select the **Target Attainment %** KPI card, and pin it as chat context. The pinned element appears in the chat box.
 
-1. Open the same work order and confirm that the manager can see the comment thread.
+    ![](./media/image95.png){width="6.5in" height="2.998611111111111in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image117.png)
+3.  Send **PROMPT 4** (red, amber, and green colors). Because the card is pinned, the agent changes only that element.
 
-1. Add a reply from the manager view.
+    ![](./media/image96.png){width="6.5in" height="3.6638888888888888in"}
 
-1. Return to the Service Pro view and confirm that the reply appears in the same thread.
+    ![](./media/image97.png){width="6.5in" height="3.5541666666666667in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image118.png)
+4.  Select **View**, and set the **Region** filter to **Central**. Verify that the card turns red (**92.2%**). Then select **South** and verify that it turns amber (**99.4%**). Clear the filter.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image119.png)
+    ![](./media/image98.png){width="6.5in" height="3.015972222222222in"}
 
-1. Open the live hosting URL from Exercise 5 and repeat a quick smoke test to confirm that the deployed app also includes the comments feature.
+    ![](./media/image99.png){width="6.5in" height="3.68125in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image120.png)
+### Task 2: Change the design and text directly
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image121.png)
+1.  Select **Edit**. In the **Design** pane, change one setting, for example the font or the spacing, and see the result.
 
+2.  Select the app's main heading and change it to +++Caldova Pharmacy Pulse: weekly hospital pharmacy review+++.
 
-## Exercise 7: Seed Data for Analysis
+    ![](./media/image100.png){width="6.5in" height="3.875in"}
 
-In Exercise 6, you implemented and deployed a schema-backed comments feature. In this exercise, you will seed the backend with a richer dataset for the analysis-focused steps that follow.
+    **Note:** In Edit mode, you can edit static text such as headings and button labels. You can't directly edit text that comes from the semantic model.
 
-Seeding data provides a realistic set of service pros, work orders, and statuses so the next analysis-focused exercises have meaningful data to query.
+3.  Select **Undo** in the top ribbon, and then **Redo**, to see how you can reverse any change made in chat or in Edit mode.
 
-By completing this exercise, you will:
-- Use the built-in admin experience to seed the database.
-- Confirm that the app now includes a larger, more realistic dataset.
-- Optionally add additional comments to improve downstream analysis scenarios.
+4.  Select **View** and check both appearance and behavior.
 
+### Task 3: Ask the agent how the app connects to Fabric
 
-### Task 1: Open the admin page and seed the database
+1.  Copy **PROMPT 5** from app-prompts.txt, paste it into the chat box, and send it. This prompt doesn't change the app.
 
-The template includes an authenticated admin page at **admin** that can generate a larger dataset from src/data/field-service-seed.json.
+    ![](./media/image101.png){width="6.5in" height="2.964583333333333in"}
 
-1. In the hosted app, navigate directly to admin by appending +++/_admin/+++ to the hosting URL.
+2.  Read the answer, and check that it covers:
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image122.png)
+    -   The **semantic model connector** (type **fabric-semanticmodel**) and the file where it's configured
+    -   The **workspace ID** of your workspace and the **item ID** of the **CaldovaPharmacyPulse** semantic model
+    -   The **executeQuery** operation, which sends DAX queries to the semantic model
+    -   **Delegated** authentication: the app queries the model with the permissions of the person who uses the app
 
-1. Confirm that the admin page is accessible while you are signed in.
+    ![](./media/image102.png){width="6.5in" height="5.479861111111111in"}
 
-1. Select **Seed data**.
+### Task 4: Inspect the Fabric app project
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image123.png)
+1.  In the app pane toolbar, select **Data**. Verify that **CaldovaPharmacyPulse** is the connected semantic model. Select it: the model opens in the Fabric portal. Note the browser address: the workspace ID follows **/groups/**, and the semantic model ID follows **/datasets/**.
 
-1. Wait for the operation to complete.
+    ![](./media/image103.png){width="6.5in" height="2.811111111111111in"}
 
-    >[!Important] If you the data seeding process gives you an error (time out or fetch), you can still continue with the next tasks.
+2.  In Power BI Desktop for Apps, select the **VS Code** icon in the app pane toolbar. The local project opens in Visual Studio Code. If you're asked **Do you trust the authors of the files in this folder?**, select **Yes, I trust the authors**.
 
-1. Confirm that the completion message reports the number of generated service pros and work orders.
+    ![](./media/image104.png){width="6.5in" height="2.1875in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image124.png)
+    ![](./media/image105.png){width="6.5in" height="3.984027777777778in"}
 
-    >[!Tip] The admin page can also reset the data back to a minimal sample dataset. Use reset only if you need to return to a small baseline.
+3.  In the **Explorer**, expand **rayfin** and open **rayfin.yml**. Scroll to the **connectors** section, and verify that the connector **caldovapharmacypulse** has **type: fabric-semanticmodel**, and a **workspaceId** and an **itemId** in **config** that match the IDs in the browser address. The **auth** settings follow below them.
 
+    ![](./media/image106.png){width="6.5in" height="4.045833333333333in"}
 
-### Task 2: Validate the seeded dataset in the app
+4.  Expand **rayfin \> connectors \> caldovapharmacypulse**. The **schema.ts** file contains the connector schema that Power BI Desktop for Apps generated from the semantic model metadata (tables, columns, and measures).
 
-After the seed operation completes, confirm that the larger dataset is visible in the main app experiences.
+    ![](./media/image107.png){width="6.5in" height="4.205555555555556in"}
 
-1. Return to the Service Pro view.
+5.  Close Visual Studio Code without changing any file.
 
-1. Confirm that you now see a broader set of work orders across multiple statuses.
+    **Note:** This is the same configuration that **npx rayfin connector add --type fabric-semanticmodel** writes in the Rayfin CLI path. Power BI Desktop for Apps writes it for you, and **Publish** deploys it to Fabric, like **npx rayfin up**.
 
-1. Open the manager view at /manager/.
+### Task 5: Run a security review
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image125.png)
+An AI-generated app can work well and still expose more data than it should. Before you share the app, ask the agent to review it.
 
-1. Confirm that the manager view now shows a larger set of service pros and work orders.
+1.  Copy **PROMPT 6** from app-prompts.txt, paste it into the chat box, and send it.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image126.png)
+    ![](./media/image108.png){width="6.5in" height="3.229861111111111in"}
 
-1. Open a few records and verify that seeded data includes varied skills, locations, and operational states.
+2.  Read the findings. The review checks four risks:
 
+| **Risk**               | **Why it matters**                                                                          |
+|:-----------------------|:--------------------------------------------------------------------------------------------|
+| Over-fetching          | Queries that return raw rows or full tables send more data to the browser than the UI needs |
+| Exposed IDs or secrets | Workspace, item, or tenant IDs in client code, URLs, or logs reveal your environment        |
+| Debug output           | console.log calls and verbose errors can leak data in the browser                           |
+| Client-side filtering  | Data filtered in the browser has already left the semantic model                            |
 
-## Exercise 8: Explore Data with Fabric Intelligence
+![](./media/image109.png){width="6.5in" height="3.3965277777777776in"}
 
-In Exercise 7, you seeded the database with a realistic production dataset. In this exercise, you will use Microsoft Fabric intelligence capabilities to query that data using natural language.
+3.  If the agent fixed High findings, select **View** and check that the app still shows the same numbers on the **Overview** and **Sites** pages.
 
-The Microsoft Fabric SQL Database provisioned by Rayfin is a first-class citizen in your Fabric workspace. You will build a Power BI semantic model over it, publish it to Fabric, and create a **Fabric data agent** that lets you ask questions like "Which Service Pro has the most completed jobs?" without writing a single line of SQL.
+    ![](./media/image110.png){width="6.5in" height="4.186111111111111in"}
 
-By completing this exercise, you will:
-- Build and publish a semantic model over the service pro, work order, and comments tables.
-- Create a Fabric data agent backed by the semantic model.
-- Query the agent with natural-language questions about your production data.
-- Optionally call the agent from a Fabric notebook using the Fabric Data Agent SDK.
+    **Tip:** For Caldova's app, the best pattern is to query **measures by Region, Site, Category, and Week** instead of reading the 53,498 rows of the **Sales** table.
 
+## Exercise 6: Validate, publish, and govern
 
-### Task 1: Build a Semantic model
+### Task 1: Check the numbers against the model
 
-A semantic model gives the data agent a clean, well-described view of your data — including table relationships, friendly column names, and descriptions so it can translate natural-language questions into accurate queries.
+1.  In **View** mode, clear all filters on the **Overview** page.
+2.  Compare the KPI cards with the values that you checked in Exercises 2 and 3:
 
-1. Navigate to the Microsoft Fabric portal and open the workspace you created for this lab.
+| **Measure**         | **Expected** |
+|:--------------------|:-------------|
+| Total Sales         | €7,184,452   |
+| Sales Target        | €7,469,160   |
+| Target Attainment % | 96.2%        |
+| Gross Margin %      | 41.8%        |
+| Units Supplied      | 163,364      |
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image127.png)
+![](./media/image111.png){width="6.5in" height="4.472916666666666in"}
 
-1. Select **+ New item** from the top menu and in the dialog, search and select **Semantic model**.
+3.  If a value is different, ask the agent which measure or filter it used, for example +++Which measure and filters does the Total Sales card use?+++, and ask it to use the model's measure.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image128.png)
+    **Important:** The same totals in the lakehouse (Exercise 2), the semantic model (Exercise 3), and the app prove that all three read the same single copy of the data in OneLake.
 
-1. In the semantic model creation experience, select **OneLake catalog** as the data source type.
+### Task 2: Find the stories in the data
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image129.png)
+Use the app as a regional manager would. Answer each question with the app, and then compare your answer with **expected-results.md**.
 
-1. Select the **SQL Database** item and select **Connect**.
+1.  **Which hospital pharmacy is furthest behind target, and why?** Open the **Sites** page and select the lowest site. In the site detail panel, look at its sales by category by month. (Expected: **Amstel Medical Centre Pharmacy**, **82.5%**. Its **Biologics** sales fall from €39,500 in July to €9,390 in August.)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image130.png)
+> ![](./media/image112.png){width="6.5in" height="3.584722222222222in"}
 
-1. Provide a name for the semantic model, in this case, +++FieldServices+++.
+![](./media/image113.png){width="6.5in" height="4.368055555555555in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image131.png)
+2.  **What happened in early October?** On the **Overview** page, find the peak in the weekly line chart. (Expected: the week starting **5 October 2026**, Caldova's flu vaccination campaign. **Vaccines** sales rise from €75,147 to €138,623.)
 
-1. Select the **ServicePros**, **WorkOrders**, and **WorkOrderComments** tables to include in the model and select **Confirm** to create the model.
+> ![](./media/image114.png){width="6.5in" height="4.3284722222222225in"}
+>
+> ![](./media/image115.png){width="6.5in" height="3.9604166666666667in"}
+>
+> ![](./media/image116.png){width="6.5in" height="4.531944444444444in"}
 
-    >[!Tip] If you don't see the **WorkOrderComments** table when creating a semantic model please wait a few minutes, refresh your page and create the semantic model again.
+3.  **Which hospital pharmacy is beating its target?** (Expected: **Hospital Central de Madrid Pharmacy**, **104.5%**, the only site above 100%.)
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image132.png)
+    ![](./media/image117.png){width="6.5in" height="3.423611111111111in"}
 
-    >[!Note] This process will take a few minutes to complete.
+4.  **Why does one South site have no sales before September?** (Expected: **Santa Luzia University Hospital Pharmacy** in Lisbon opened on **1 September 2026**.)
 
-1. Define the relationship between the **ServicePros** and **WorkOrders** tables by dragging the **servicePro_id** column from **WorkOrders** onto the **id** column in **ServicePros**.
+    ![](./media/image118.png){width="6.5in" height="5.7875in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image133.png)
+    ![](./media/image119.png){width="6.5in" height="3.4791666666666665in"}
 
-1. Power BI Service will automatically determine the cardinality and cross-filtering direction. Select **Save** in the New relationship dialog.
+    **Tip:** If the app can't answer a question easily, that's a feature request. Ask the agent to add what's missing.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image134.png)
+### Task 3: Publish the app to the Fabric workspace
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image135.png)
+1.  In the app preview ribbon, select **Publish**.
 
-1. Define the relationship between the **WorkOrders** and **WorkOrderComments** tables by dragging the **id** column from **WorkOrders** onto the **workOrder_id** column in **WorkOrderComments**.
+    ![](./media/image120.png){width="6.5in" height="2.8090277777777777in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image136.png)
+2.  In the **Workspaces** list, select **Caldova-PharmacyPulse-@lab.LabInstance.Id**, and select **Publish**.
 
-1. Again, confirm the relationship settings in the New relationship dialog and select **Save**.
+    ![](./media/image121.png){width="6.5in" height="4.228472222222222in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image137.png)
+3.  Wait until the **Published to Fabric** dialog appears, and select **Open app** (or select **View in Fabric** in the ribbon).
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image138.png)
+    ![](./media/image122.png){width="5.215545713035871in" height="3.416842738407699in"}
 
-1. Rename key columns to clear, readable labels. For each of the three tables rename the following columns:
+    ![](./media/image123.png){width="6.5in" height="2.765277777777778in"}
 
-1. To rename a column, select it in the **Data** view, then expand each table to view its columns. Right-click the column and select **Rename**.
+4.  Sign in if prompted, and verify that **Caldova Pharmacy Pulse** opens in the browser with the same numbers as the local preview.
 
-    1)  ServicePros:
-    - **id** → `ServiceProId`
+### Task 4: Find the app in the workspace
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image139.png)
+1.  In the Fabric portal, open the workspace **Caldova-PharmacyPulse-@lab.LabInstance.Id**. Verify that it contains:
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image140.png)
+| **Item**                                                   | **Type**                                                      |
+|:-----------------------------------------------------------|:--------------------------------------------------------------|
+| CaldovaPharmacyLH                                          | Lakehouse                                                     |
+| CaldovaPharmacyLH                                          | SQL analytics endpoint                                        |
+| CaldovaPharmacyPulse                                       | Semantic model                                                |
+| caldovapharmacypulse (your app project name, in lowercase) | App                                                           |
+| caldovapharmacypulse_connector                             | User data functions (runs the app's semantic model connector) |
 
-    2)  WorkOrders:
-    - **id** → `WorkOrderId`
+2.  Open the app from the workspace list.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image141.png)
+    ![](./media/image124.png){width="6.5in" height="2.7493055555555554in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image142.png)
+    **Note:** The app doesn't store a copy of the data. Each time someone opens it, its visuals query the semantic model, and the semantic model reads the Delta tables in OneLake.
 
-    - **scheduledAt** → `ScheduledDate`
+### Task 5: Update the published app
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image143.png)
+1.  Back in Power BI Desktop for Apps, send **PROMPT 7** (the footer).
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image144.png)
+    ![](./media/image125.png){width="6.5in" height="3.8645833333333335in"}
 
+    ![](./media/image126.png){width="4.471640419947507in" height="4.705558836395451in"}
 
-1. Select each table and add descriptions to the tables from the **Properties** pane. The descriptions are as follows:
+2.  Check the change in **View** mode, and then select **Publish**. Because the app has one deployment, **Publish** updates the existing Fabric app directly. (**Publish as** opens the workspace picker again.)
 
-    - **ServicePros:** `Service professionals who perform jobs at customer locations. Each has a set of skills and may be assigned to work orders.`
+    ![](./media/image127.png){width="6.5in" height="2.9791666666666665in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image145.png)
+3.  Open the published app again and verify that the footer appears.
 
-    - **WorkOrders:** `Work orders for field service jobs. Each has a status, may be assigned to a Service Pro, and has a scheduled date.`
+    ![](./media/image128.png){width="6.5in" height="2.838888888888889in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image146.png)
+    **Note:** Power BI Desktop for Apps saves your local project automatically. To continue later, open Power BI Desktop for Apps and select the project under **Recently opened**.
 
-    - **WorkOrderComments:** `Comments on work orders. Each comment is associated with a single work order and includes content, the authoring user, and a timestamp.`
+### Task 6: Understand who can use the app
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image147.png)
+Read the following before you share an app in your organization. You don't need to share the app in this lab.
 
-    >[!Tip] Adding descriptions is optional but highly recommended, as the data agent uses them to understand your data and answer questions accurately. Spend a few minutes here, it pays back tenfold in agent answer quality.
+| **To...**                      | **A person needs...**                                                                                                                                                     |
+|:--------------------------------|:--------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Build or edit the app          | **Build** permission on the semantic model, access to the workspace, and **Edit** permission on the app to update it                                                      |
+| Open and use the published app | Permission on the **Fabric app** item, and **Read** permission on the semantic model                                                                                      |
+| See data from the lakehouse    | For Direct Lake on OneLake: **Read** and **ReadAll** on the lakehouse (workspace Contributors and above already have them), or a semantic model bound to a fixed identity |
 
+**Important:** Sharing the app doesn't grant access to the semantic model or the lakehouse. If a regional account manager can open the app but sees no data, check their permission on the **CaldovaPharmacyPulse** semantic model, and then on the **CaldovaPharmacyLH** lakehouse. Manage sensitivity labels for the app in the Fabric portal.
 
-### Task 2: Create a Fabric data agent
+## Exercise 7: Clean up
 
-1. From the left navigation bar, select **Fabric-Apps@lab.LabInstance.Id.**
+1.  Close Power BI Desktop for Apps and Power BI Desktop.
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image148.png)
+2.  In the Fabric portal, open the workspace **Caldova-PharmacyPulse-@lab.LabInstance.Id**, select **Workspace settings**, and select **Remove this workspace**. Confirm. This deletes the lakehouse, the semantic model, and the app.
 
-1. Switch to your workspace on the left navigation pane and select **+ New item** from the top menu.
+    ![](./media/image129.png){width="6.5in" height="2.2875in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image149.png)
+    ![](./media/image130.png){width="6.5in" height="4.93125in"}
 
-1. In the dialog, search for and select **Data agent**.
+    ![](./media/image131.png){width="6.028087270341207in" height="1.7987040682414699in"}
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image150.png)
+3.  If you don't need the local project, delete the folder **C:\\LabFiles\\Lab05\\Apps\\CaldovaPharmacyPulse**.
 
-1. Name the agent `field-services-agent`.
+## Troubleshooting
 
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image151.png)
-
-1. In the **Explorer** panel, select **Add Data \> Data Source**.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image152.png)
-
-1. In the **Add data source** dialog, select the **Semantic model** you created in Task 1 and select **Add**.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image153.png)
-
-1. In the explorer panel, select the tables you want the agent to have access to. Check the boxes next to **ServicePros**, **WorkOrders**, and **WorkOrderComments**.
-
-1. Select **Agent Iinstructions** in the toolbar and add the following domain context, deleting any placeholder text:
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image154.png)
-
-    `This is a field-services work-order management app. Service Pros perform jobs at customer addresses. WorkOrders have a status (pending, assigned, in_progress, completed, needs_followup, cancelled) and may be assigned to one ServicePro. Use Scheduled date for time-based questions about when jobs happen.`
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image155.png)
-
-1. Close the Agent Instructions editor.
-
-
-### Task 3: Query the agent with natural-language questions
-
-Use the agent's chat interface to ask questions about your seeded production data.
-
-1. Check the boxes next to **ServicePros**, **WorkOrders**, and **WorkOrderComments**.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image156.png)
-
-1. In the agent chat pane, ask the following questions one at a time and review the results:
-
-    `How many work orders do we have in total?`
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image157.png)
-
-1. For each response, expand the steps completed to see the generated DAX query and the returned answer.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image158.png)
-  
-    `How many work orders are assigned to each Service Pro?`
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image159.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image160.png)
-
-    `List all work orders scheduled for the next 7 days.`
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image161.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image162.png)
-
-    `Which Service Pros have plumbing in their skills and have no in-progress jobs?`
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image163.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image164.png)
-
-1. Publish the data agent by selecting **Publish** from the top toolbar. Once published, the agent can be accessed from other Fabric experiences such as notebooks and the standalone Copilot experience.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image165.png)
-
-1. In the publish dialog, provide the following description for the agent:
-
-    `This agent answers questions about field service work orders, including assigned service professionals, job statuses, and scheduled dates.`
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image166.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image167.png)
-
-    >[!Tip] The description is important as it helps other agents and copilot experiences understand the agent's purpose and capabilities. A clear description improves the chances of the agent being recommended for relevant questions.
-
-1. Select the **Standalone Copilot** from the left navigation pane.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image168.png)
-
-1. In the Copilot text input, ask a question that the agent should be able to answer, such as:
-
-    `Which Service Pro has the most completed jobs?`
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image169.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image170.png)
-
-
-### Task 4: Clean up resources
-
-1. Select your workspace, the **Fabric_Apps@lab.LabInstance.Id** from the left-hand navigation menu. It opens the workspace item view.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image171.png)
-
-1. Select the ... option under the workspace name and select **Workspace settings**.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image172.png)
-
-1. Navigate to the bottom of the General tab and select **Remove this workspace**.
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image173.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image174.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image175.png)
-
-    ![](https://raw.githubusercontent.com/technofocus-pte/msfbrcryfndepth/refs/heads/main/Cloud%20slice/Labguides/Usecase%204/media/image176.png)
-
+| **Symptom**                                          | **Cause and fix**                                                                                                                      |
+|:-----------------------------------------------------|:---------------------------------------------------------------------------------------------------------------------------------------|
+| Load to tables fails or the table name is rejected   | New table names must be lowercase letters, numbers, and underscores. Keep the default name                                             |
+| New semantic model shows no tables                   | Refresh **Tables** in the lakehouse, wait a minute, and try again                                                                      |
+| Web modeling doesn't open after you create the model | Allow pop-ups for the Fabric portal, or open the model from the workspace                                                              |
+| Measures aren't saved, Update model shows (0)        | The model is open in a live connection. Use DAX query view in web modeling (Exercise 3, Task 4)                                        |
+| Region totals are blank or all equal                 | A relationship is missing or uses the wrong column. Check Exercise 3, Task 2                                                           |
+| Mark as date table isn't on the ribbon               | Select the **...** on the calendar table card, and select **Mark as date table**                                                       |
+| Report app tile is missing                           | Turn on the Power BI Desktop for Apps preview feature, restart Power BI Desktop, and sign in                                           |
+| The semantic model isn't listed in Get data          | Check that you're signed in with your lab account and that the model is in your workspace                                              |
+| GitHub sign-in fails or the agent doesn't respond    | Your GitHub account needs a GitHub Copilot license. Sign out and sign in with the licensed account                                     |
+| The agent built the app without data                 | The model wasn't attached. Select **+** \> **Get data** in the chat box, connect **CaldovaPharmacyPulse**, and ask the agent to use it |
+| Values in the app differ from the expected values    | The agent used a filter or calculated a value itself. Ask it to use the model's measure without extra filters                          |
+| Project can't be created or saved                    | The location is a OneDrive folder. Use **C:\\LabFiles\\Lab05\\Apps**                                                                   |
+| A colleague opens the app but sees no data           | They need **Read** on the semantic model, and **Read** and **ReadAll** on the lakehouse for Direct Lake                                |
 
 ## Summary
 
-In this lab, you successfully developed and deployed the ZAVA Interior Designing application using Microsoft Fabric and Rayfin. You learned how to rapidly create a modern business application with managed authentication, database services, and deployment capabilities. Using GitHub Copilot, you enhanced the application with additional functionality while minimizing manual development effort.
+In this lab, you gave Caldova's regional account managers a single app for their Monday hospital pharmacy review, and you built every layer of it in Microsoft Fabric:
 
-You also explored Microsoft Fabric Intelligence capabilities by creating Semantic Models and Fabric Data Agents that enable natural language analysis of operational data. The completed solution demonstrates how organizations can build intelligent, data-driven applications that combine transactional workflows, AI-assisted development, and conversational analytics within a unified Microsoft Fabric environment
+-   You landed the Caldova data **once in OneLake** as Delta tables in a lakehouse, and checked it with the **SQL analytics endpoint**.
+-   You created a **Direct Lake semantic model** on the lakehouse, and edited it in the Fabric portal to add relationships, a date table, and 10 measures with descriptions.
+-   You used **Power BI Desktop for Apps** to connect to the semantic model and create **Caldova Pharmacy Pulse** by describing it in plain language, and refined it in chat and in Edit mode.
+-   You saw how the app connects to Fabric: a **semantic model connector** of the **data app template**, with delegated authentication and DAX queries, the same configuration that the Rayfin CLI creates.
+-   You ran a **security review**, checked the numbers against the model, published the app as a **Fabric app** item, updated it, and reviewed the permissions on the app, the semantic model, and the lakehouse.
